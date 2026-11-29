@@ -4,7 +4,7 @@
 // pending: 아직 콘텐츠가 없는 자리(메뉴만 두고 "준비 중")
 
 export const STEPS = [
-  { id: 1, tag: "L1", name: "기초", goal: "개방현~5프렛 음 위치, 4분·8분을 클릭에 고르게, 근음 4분음표 그루브, 한 코드 근음, 엄지 슬랩" },
+  { id: 1, tag: "L1", name: "기초", goal: "크로매틱 스파이더로 손 풀기, 개방현~5프렛 음 위치, 4분·8분을 클릭에 고르게, 근음 4분음표 그루브, 한 코드 근음, 엄지 슬랩" },
   { id: 2, tag: "L2", name: "초급", goal: "자연음 전체, 8분 리듬·쉼표·지속음, 근음·5도·옥타브 8분 그루브, 2~4코드 진행 근음" },
   { id: 3, tag: "L3", name: "중급", goal: "♯·♭ 포함 전체, 16분 조합, 펜타토닉·연결음·접근음, 근음–5음–옥타브 라인, 고스트·해머·풀 슬랩" },
   { id: 4, tag: "L4", name: "응용", goal: "포지션·옥타브, 싱코페이션·타이·당김음, 장르 그루브·필인, 코드톤·접근음, 펑크·디스코 슬랩" },
@@ -16,6 +16,7 @@ const I = (mod, lvl, task, topics, title, note = "", set = {}) => ({ mod, lvl, t
 
 export const COURSES = {
   1: [
+    I("rhythm", "r0", "physical", ["spider"], "크로매틱 스파이더", "1-2-3-4, 한 손가락 한 프렛 · 5프렛부터 권장"),
     I("notes", "n1", "note-finder", [], "개방현 ~ 5프렛 음 찾기", "4현, 음 이름 보고 위치"),
     I("rhythm", "r1", "rhythm-loop", ["quarter"], "4분·2분 박자 유지", "클릭에 맞춰 같은 길이로"),
     I("rhythm", "r1", "metronome-challenge", ["quarter", "eighth"], "메트로놈 챌린지", "클릭을 줄여 가며 판정"),
@@ -30,11 +31,12 @@ export const COURSES = {
     I("rhythm", "r2", "rest-sustain", [], "쉼표·지속음", "끊을 곳과 울릴 곳"),
     I("rhythm", "r2", "rhythm-reading", [], "리듬 읽기 8분", "악보 보고 바로 치기"),
     I("groove", "g2", "groove-practice", [], "근음·5도·옥타브 8분 그루브", "펌핑·옥타브·근음–5음"),
-    I("groove", "gt", "finger-pick", [], "두 손가락 교대·피크", "핑거 교대·레이킹, 피크 다운·교대"),
+    I("rhythm", "r0", "physical", ["order", "finger", "pick"], "손가락 독립 · 오른손", "1-3-2-4 순서 바꾸기, 핑거 교대·레이킹, 피크"),
     I("bassline", "bl2", "progression", [], "진행 근음", "I–IV, I–V, I–IV–V–I, I–V–vi–IV"),
     I("slap", "s2", "slap-drill", [], "엄지 + 팝 옥타브", "옥타브 손 모양 고정")
   ],
   3: [
+    I("rhythm", "r0", "physical", ["shift", "skip"], "포지션 이동 · 줄 건너뛰기", "16분까지"),
     I("notes", "n3", "note-finder", [], "♯·♭ 포함 전체", "4현 모두, 12음"),
     I("rhythm", "r3", "metronome-challenge", [], "16분 메트로놈 챌린지", "16분·점8분+16분, 클릭 줄이기"),
     I("rhythm", "r3", "rhythm-reading", [], "리듬 읽기 16분", ""),

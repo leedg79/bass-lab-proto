@@ -104,7 +104,7 @@ test("카탈로그: 레벨 주제마다 연습이 있음, 워킹 7단계", () =>
     assert.ok(G.drillsFor(mod, l.id, [tp.id]).length > 0, `${m.id}/${l.id}/${t.id} ${tp.id}`);
   }
   for (let i = 1; i <= 7; i++) assert.ok(G.drillsFor("bassline", "walk", [`w${i}`]).length >= 2, `w${i}`);
-  for (const l of ["ghost", "muting", "finger"]) assert.ok(G.drillsFor("groove", l).length >= 4, l);
+  for (const l of ["ghost", "muting"]) assert.ok(G.drillsFor("groove", l).length >= 4, l);
 });
 
 test("박 자리 찾기: 16분 격자 문제만, 답 칸은 0~15", () => {
@@ -122,4 +122,24 @@ test("사용자 라인: 도수·TAB 둘 다 연습 단위가 됨", () => {
   const t = G.userDrill({ id: "U2", name: "t", tab: "4-0:q 4-0:q 3-2:q 2-2:q" }, "slap");
   assert.deepEqual(G.validateDrill(t), []);
   assert.equal(t.kind, "time");
+});
+
+test("RHYTHM L0 크로매틱 스파이더: 한 손가락 한 프렛, 시작 프렛 옮기기, 핑거·피크 옮겨 옴", () => {
+  const r0 = G.drillsFor("rhythm", "r0");
+  for (const t of ["spider", "order", "shift", "skip", "finger", "pick"]) assert.ok(r0.some(x => x.topic === t), t);
+  assert.equal(G.drillsFor("groove", "finger").length, 0);
+  const x = G.drillById("CS-02");
+  const b1 = x.build(1), b5 = x.build(5);
+  assert.deepEqual(b1.events.slice(0, 5).map(e => `${e.notes[0].s}-${e.notes[0].f}`), ["4-1", "4-2", "4-3", "4-4", "3-1"]);
+  assert.deepEqual(b5.events.slice(0, 4).map(e => e.notes[0].f), [5, 6, 7, 8]);
+  assert.equal(b1.ticks, 4 * 48);
+  for (const d of r0.filter(y => y.shiftable)) for (const f of G.START_FRETS) {
+    const b = d.build(f);
+    const fr = b.events.flatMap(e => e.notes.map(n => n.f));
+    assert.ok(Math.min(...fr) >= f && Math.max(...fr) <= f + 6, `${d.id} ${f}`);
+  }
+  // 손가락 독립 1-3-2-4: 첫 줄 프렛 1 3 2 4
+  assert.deepEqual(G.drillById("FI-01").build(1).events.slice(0, 4).map(e => e.notes[0].f), [1, 3, 2, 4]);
+  assert.equal(G.drillById("TF-01").style, null);   // 리듬 모듈은 클릭만
+  assert.ok(G.runPlan(G.drillById("CS-01"), x.build(1), 8, "c24").clicks.length > 0);
 });

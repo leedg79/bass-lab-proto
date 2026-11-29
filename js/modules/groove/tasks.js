@@ -15,11 +15,13 @@ const progPool = task => s0 => {
   const pats = G.TASK_PATTERNS[task === "chord-root" ? "progression" : task];
   return (progs.length ? progs : ids).flatMap(p => pats.map((pt, i) => G.progDrill(p, pt, i + 1)));
 };
-const ALL = ["along", "alone", "judge"];
+// 기본은 혼자 치기(마이크 안 씀). 판정은 고를 때만 마이크를 켬
+const ALL = ["alone", "along", "judge"];
 
 export const BASS_CONTENT = {
+  "rhythm/physical": makeLineTask({ id: "physical", mod: "rhythm", pool: pool("rhythm"), modes: ALL }),
   "rhythm/rhythm-loop": makeLineTask({ id: "rhythm-loop", mod: "rhythm", pool: pool("rhythm"), modes: ALL }),
-  "rhythm/metronome-challenge": makeLineTask({ id: "metro", mod: "rhythm", pool: pool("rhythm"), modes: ["judge", "alone"], defMode: "judge" }),
+  "rhythm/metronome-challenge": makeLineTask({ id: "metro", mod: "rhythm", pool: pool("rhythm"), modes: ["alone", "judge"] }),
   "rhythm/rhythm-reading": makeLineTask({ id: "reading", mod: "rhythm", pool: pool("rhythm"), modes: ["alone", "judge"], reading: true }),
   "rhythm/beat-placement": BeatPlacement,
   "rhythm/rest-sustain": makeLineTask({ id: "rest-sustain", mod: "rhythm", pool: pool("rhythm", null, ["rest", "sustain", "tie"]), modes: ALL }),
@@ -28,7 +30,6 @@ export const BASS_CONTENT = {
   "groove/with-drums": makeLineTask({ id: "drums", mod: "groove", pool: pool("groove"), modes: ALL, drumsOnly: true }),
   "groove/ghost-note": makeLineTask({ id: "ghost", mod: "groove", pool: pool("groove", "ghost"), modes: ALL }),
   "groove/muting": makeLineTask({ id: "muting", mod: "groove", pool: pool("groove", "muting"), modes: ALL }),
-  "groove/finger-pick": makeLineTask({ id: "finger", mod: "groove", pool: pool("groove", "finger"), modes: ALL }),
   "groove/my-lines": makeLineTask({ id: "mine-groove", mod: "groove", mine: true, modes: ALL }),
   "bassline/chord-root": makeLineTask({ id: "chord-root", mod: "bassline", pool: progPool("chord-root"), modes: ALL }),
   "bassline/progression": makeLineTask({ id: "progression", mod: "bassline", pool: progPool("progression"), modes: ALL }),
@@ -40,6 +41,6 @@ export const BASS_CONTENT = {
   "bassline/builder": makeJamTask("builder"),
   "bassline/jam": makeJamTask("jam"),
   "bassline/my-lines": makeLineTask({ id: "mine-bassline", mod: "bassline", mine: true, modes: ALL }),
-  "slap/slap-drill": makeLineTask({ id: "slap", mod: "slap", pool: pool("slap"), modes: ["judge", "along", "alone"], defMode: "judge" }),
-  "slap/my-lines": makeLineTask({ id: "mine-slap", mod: "slap", mine: true, modes: ["judge", "along", "alone"], defMode: "judge" })
+  "slap/slap-drill": makeLineTask({ id: "slap", mod: "slap", pool: pool("slap"), modes: ALL }),
+  "slap/my-lines": makeLineTask({ id: "mine-slap", mod: "slap", mine: true, modes: ALL })
 };

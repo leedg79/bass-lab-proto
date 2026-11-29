@@ -12,6 +12,8 @@ export const GENRE_STYLE = {
 export const GENRE_NAMES = { rock: "록·팝 록", blues: "블루스", funk: "펑크", disco: "디스코", reggae: "레게", pop: "팝·발라드", rnb: "R&B", fill: "필인" };
 
 const G = (id, level, topic, lv, name, key, feel, prog, line, tip) => [id, "groove", level, topic, lv, name, key, feel, prog, line, tip];
+// RHYTHM L0 피지컬 기초(오른손): 개방현·근음 중심, 클릭만
+const R0 = (id, level, topic, lv, name, key, feel, prog, line, tip) => [id, "rhythm", level, topic, lv, name, key, feel, prog, line, tip];
 const S = (id, level, topic, lv, name, key, prog, line, tip, feel = "straight") => [id, "slap", level, topic, lv, name, key, feel, prog, line, tip];
 const W = (id, step, lv, name, key, prog, line, tip, feel = "swing") => [id, "bassline", "walk", step, lv, name, key, feel, prog, line, tip];
 
@@ -81,12 +83,12 @@ export const LINES = [
   G("FO-01", "g4", "fill", 3, "필인 · 16분 옥타브", "A", "straight", "i", "R:h R:s 8:s R:s 8:s R:s 8:s b7:s 8:s", ""),
   G("FP-02", "g4", "fill", 3, "필인 · 펜타 16분", "E", "straight", "im7", "R:q R:q b3:s 4:s 5:s b7:s 8:s b7:s 5:s 4:s", ""),
 
-  // ── GROOVE 기법 연습(과제 Finger·Pick / Muting / Ghost Note) ──
-  G("TF-01", "finger", "finger", 1, "두 손가락 교대 8분(검지·중지)", "A", "straight", "I", "R:e R:e R:e R:e R:e R:e R:e R:e", "검지·중지를 번갈아. 한 손가락으로 연속 두 번 치지 않기"),
-  G("TF-02", "finger", "finger", 2, "레이킹(줄 넘을 때 같은 손가락)", "A", "straight", "I", "R:e 5:e 8:e 5:e R:e 5:e 8:e 5:e", "가는 줄로 넘어갈 때 같은 손가락이 미끄러지듯 다음 줄로"),
-  G("TF-03", "finger", "pick", 1, "피크 다운피킹 8분", "E,", "straight", "I", "R:e R:e R:e R:e R:e R:e R:e R:e", "모두 다운. 록·펑크 록의 단단한 소리"),
-  G("TF-04", "finger", "pick", 2, "피크 교대 16분", "E,", "straight", "I", "R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s", "다운·업 교대, 다운과 업의 크기를 같게"),
-  G("TF-05", "finger", "finger", 2, "줄 건너기 근음–옥타브", "G", "straight", "I IV", "R:e 8:e R:e 8:e R:e 8:e R:e 8:e | R:e 8:e R:e 8:e R:e 8:e R:e 8:e", "두 줄을 건너뛰어도 소리 크기를 같게"),
+  // ── 오른손 핑거·피크(RHYTHM L0 피지컬 기초) / GROOVE 기법(Muting / Ghost Note) ──
+  R0("TF-01", "r0", "finger", 1, "두 손가락 교대 8분(검지·중지)", "A", "straight", "I", "R:e R:e R:e R:e R:e R:e R:e R:e", "검지·중지를 번갈아. 한 손가락으로 연속 두 번 치지 않기"),
+  R0("TF-02", "r0", "finger", 2, "레이킹(줄 넘을 때 같은 손가락)", "A", "straight", "I", "R:e 5:e 8:e 5:e R:e 5:e 8:e 5:e", "가는 줄로 넘어갈 때 같은 손가락이 미끄러지듯 다음 줄로"),
+  R0("TF-03", "r0", "pick", 1, "피크 다운피킹 8분", "E,", "straight", "I", "R:e R:e R:e R:e R:e R:e R:e R:e", "모두 다운. 록·펑크 록의 단단한 소리"),
+  R0("TF-04", "r0", "pick", 2, "피크 교대 16분", "E,", "straight", "I", "R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s R:s", "다운·업 교대, 다운과 업의 크기를 같게"),
+  R0("TF-05", "r0", "finger", 2, "줄 건너기 근음–옥타브", "G", "straight", "I IV", "R:e 8:e R:e 8:e R:e 8:e R:e 8:e | R:e 8:e R:e 8:e R:e 8:e R:e 8:e", "두 줄을 건너뛰어도 소리 크기를 같게"),
   G("TM-01", "muting", "mute", 1, "쉼표에서 소리 끊기", "A", "straight", "I", "R:e -:e R:e -:e R:e -:e R:e -:e", "개방 A는 왼손 손가락을 살짝 얹어 끊음"),
   G("TM-02", "muting", "mute", 2, "스타카토 · 레가토 번갈아", "C", "straight", "I", "R:q. -:e R:e -:e R:q", "길게 울릴 음과 짧게 끊을 음을 구분"),
   G("TM-03", "muting", "mute", 2, "오른손 엄지 앵커 뮤트", "E,", "straight", "i", "R:e 8:e R:e 8:e b7:e 8:e 5:e 8:e", "높은 줄을 칠 때 엄지로 낮은 줄을 눌러 울림을 막음"),

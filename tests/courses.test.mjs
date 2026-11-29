@@ -26,7 +26,7 @@ test("코스 항목 해 본 횟수", () => {
     { module: "bassline", level: "bl1", task: "walking", topics: ["w1"] }
   ];
   assert.equal(itemCount(it, recs), 1);
-  assert.equal(itemCount(COURSES[1][0], [{ module: "notes", level: "n1", task: "note-finder", topics: [] }]), 1);
+  assert.equal(itemCount(COURSES[1][1], [{ module: "notes", level: "n1", task: "note-finder", topics: [] }]), 1);
 });
 
 import { practiceSeries } from "../js/core/journal.js";

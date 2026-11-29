@@ -10,8 +10,9 @@ import { buildBacking, swingBeat } from "../../audio/backing.js";
 import { PATTERNS as RHYTHMS, PATTERN_TOPICS, CLICK_MODES } from "./groove-data.js";
 import { LINES, LINE_TOPICS, GENRE_STYLE, GENRE_NAMES, PROGS, LEVEL_PROGS, PATTERNS as BEAT_PATTERNS, TASK_PATTERNS } from "../../data/lines.js";
 import { USER_LINES } from "../../data/user-lines.js";
+import { SPIDER, SPIDER_TOPICS, START_FRETS } from "../../data/spider.js";
 
-export { PATTERN_TOPICS, CLICK_MODES, LINE_TOPICS, GENRE_NAMES, PROGS, LEVEL_PROGS, BEAT_PATTERNS, TASK_PATTERNS };
+export { SPIDER_TOPICS, START_FRETS, PATTERN_TOPICS, CLICK_MODES, LINE_TOPICS, GENRE_NAMES, PROGS, LEVEL_PROGS, BEAT_PATTERNS, TASK_PATTERNS };
 
 const BAR = 48;
 const mod = n => ((n % 12) + 12) % 12;
@@ -39,21 +40,34 @@ const rhythmDrill = ([id, level, topic, lv, name, str, bpm, tip]) => {
 };
 // GROOVE·BASSLINE·SLAP: 도수 라인
 function lineDrill([id, m, level, topic, lv, name, key, feel, prog, line, tip], extra = {}) {
-  const slap = m === "slap";
-  const style = slap ? (topic === "disco" ? "disco" : "funk") : m === "bassline" && level === "walk" ? "swing" : GENRE_STYLE[topic] || (feel === "shuffle" ? "shuffle" : feel === "swing" ? "swing" : "straight");
+  const slap = m === "slap", rhythm = m === "rhythm";
+  const style = rhythm ? null : slap ? (topic === "disco" ? "disco" : "funk") : m === "bassline" && level === "walk" ? "swing" : GENRE_STYLE[topic] || (feel === "shuffle" ? "shuffle" : feel === "swing" ? "swing" : "straight");
   const b = DEFAULT_BPM[slap ? "slap" : feel] || DEFAULT_BPM.straight;
   const base = buildLine({ line, prog, key });
   return {
-    id, kind: slap ? "time" : "line", mod: m, level, topic, lv, name, tip, feel, style, comp: !slap,
+    id, kind: slap ? "time" : "line", mod: m, level, topic, lv, name, tip, feel, style, comp: !slap && !rhythm,
     bpm: { start: b[0], target: b[1] }, keyDefault: base.key, keyLow: String(key).endsWith(","), transposable: true, bars: base.bars, src: { line, prog }, row: [id, m, level, topic, lv, name, key, feel, prog, line, tip],
     build: k => (k == null || k === base.key ? base : buildLine({ line, prog, key: k, low: k === 4 && String(key).endsWith(",") })),
     ...extra
   };
 }
 export const RHYTHM_DRILLS = RHYTHMS.map(rhythmDrill);
+// RHYTHM L0 피지컬 기초: 절대 자리, 시작 프렛을 고르면 프렛을 통째로 옮김(shiftable). 음 높이가 정해져 있어 연주 평가는 음까지 봄
+const spiderDrill = ([id, topic, lv, name, str, , bpm, tip]) => {
+  const base = parseTab(str);
+  const cache = {};
+  const build = (k = 1) => {
+    const d = (k || 1) - 1;
+    if (!d) return base;
+    if (!cache[d]) cache[d] = { ...base, events: base.events.map(e => ({ ...e, notes: e.notes.map(n => ({ ...n, f: n.f + d })) })) };
+    return cache[d];
+  };
+  return { id, kind: "line", mod: "rhythm", level: "r0", topic, lv, name, tip, feel: "straight", style: null, bpm: { start: bpm[0], target: bpm[1] }, keyDefault: null, transposable: false, shiftable: true, bars: base.bars, build };
+};
+export const SPIDER_DRILLS = SPIDER.map(spiderDrill);
 export const LINE_DRILLS = LINES.map(r => lineDrill(r));
 export const USER_DRILLS = USER_LINES.map(r => lineDrill(r, { user: true }));
-export const ALL_DRILLS = [...RHYTHM_DRILLS, ...LINE_DRILLS, ...USER_DRILLS];
+export const ALL_DRILLS = [...SPIDER_DRILLS, ...RHYTHM_DRILLS, ...LINE_DRILLS, ...USER_DRILLS];
 export const drillById = id => ALL_DRILLS.find(x => x.id === id) || null;
 
 // BASSLINE: 진행 × 패턴 → 라인

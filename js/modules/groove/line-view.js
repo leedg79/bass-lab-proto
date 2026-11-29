@@ -10,7 +10,7 @@ import * as G from "./groove-core.js";
 import * as T from "../technique/tech-core.js";
 import { micPanelHtml, makeMic, judgeHtml, timeHtml } from "./mic-panel.js";
 import { scoreSvg } from "../../render/score.js";
-import { playGroove, stopGroove } from "../../audio/groove-player.js";
+import { playGroove, stopGroove, setGrooveBpm } from "../../audio/groove-player.js";
 import { withTimeout, getAudioContext } from "../../audio/context.js";
 import { KEYS, keyName } from "../../theory/bassline.js";
 import { TUNING } from "../../theory/notes.js";
@@ -34,9 +34,14 @@ export function makeLineTask(cfg) {
   const UNIT = cfg.reading ? 10 : cfg.unit || 3;
   const sk = k => `line.${cfg.id}.${k}`;
 
+  const noMic = () => !!getSetting("mic.none", false);
+  const modesNow = () => (noMic() ? modes.filter(m => m !== "judge") : modes);
   function settingsHtml() {
+    const ms = modesNow();
+    const cur = getSetting(sk("mode"), cfg.defMode || ms[0]);
     return `
-      <div class="field"><label>연습 방식</label>${segHtml(`${P}Mode`, modes.map(m => [m, MODE_NAMES[m]]), getSetting(sk("mode"), cfg.defMode || modes[0]))}
+      <label class="tq-mon" style="margin:0 0 12px"><input type="checkbox" id="${P}NoMic" ${noMic() ? "checked" : ""}> 마이크 없이 연습(판정·마이크 화면 숨김, 모든 과제에 적용)</label>
+      <div class="field"><label>연습 방식</label>${segHtml(`${P}Mode`, ms.map(m => [m, MODE_NAMES[m]]), ms.includes(cur) ? cur : ms[0])}
         <p class="muted small" style="margin:6px 0 0">같이 치기는 시범 베이스와 함께, 혼자 치기는 클릭·반주만. 판정은 마이크(또는 NUX·iRig 같은 입력 장치)로 친 소리의 시작점을 박과 비교하고 통과하면 BPM을 올림. 세션 중에도 바꿀 수 있음</p></div>
       <div class="field" style="margin-top:14px"><label>시작 BPM</label>${segHtml(`${P}Start`, [["rec", "권장 시작 BPM"], ["best", "내 최고 기록부터"]], getSetting("line.start", "rec"))}</div>
       <div class="field" style="margin-top:14px"><label>판정 통과할 때마다 올릴 BPM</label>${segHtml(`${P}Step`, STEPS, String(getSetting("line.step", 4)))}</div>
@@ -47,8 +52,10 @@ export function makeLineTask(cfg) {
   const ids = [`${P}Mode`, `${P}Start`, `${P}Step`, `${P}Run`, `${P}Order`];
   function bindSettings(root) { ids.forEach(id => bindPicker(root, id)); }
   function readSettings(root) {
+    const nm = root.querySelector(`#${P}NoMic`);
+    if (nm) setSetting("mic.none", nm.checked);
     const o = {
-      mode: readSel(root, `${P}Mode`, "v") || cfg.defMode || modes[0], start: readSel(root, `${P}Start`, "v") || "rec",
+      mode: readSel(root, `${P}Mode`, "v") || cfg.defMode || modesNow()[0], start: readSel(root, `${P}Start`, "v") || "rec",
       step: Number(readSel(root, `${P}Step`, "v") || 4), run: Number(readSel(root, `${P}Run`, "v") || 8), order: readSel(root, `${P}Order`, "v") || "seq"
     };
     setSetting(sk("mode"), o.mode); setSetting("line.start", o.start); setSetting("line.step", o.step); setSetting(sk("run"), o.run); setSetting(sk("order"), o.order);
@@ -65,7 +72,10 @@ export function makeLineTask(cfg) {
     const freshOrder = () => { const ids0 = list.map(x => x.id); return o.order === "rand" ? shuffle(ids0) : ids0; };
     const bestAll = () => getSetting("line.best", {}) || {};
     let st = store.load(s0.id) || { order: freshOrder(), n: 0, passes: 0, units: 0, lad: {}, last: null, mode: o.mode || modes[0], click: "beat", key: null, comp: true, vary: "none", done: 0 };
-    if (!modes.includes(st.mode)) st.mode = modes[0];
+    const liveModes = modesNow();
+    if (!liveModes.includes(st.mode)) st.mode = liveModes[0];
+    if (st.fret == null) st.fret = 5;
+    if (!st.free) st.free = {};
     if (!st.order || !st.order.length || st.order.some(id => !list.some(x => x.id === id))) st = { ...st, order: freshOrder(), n: 0 };
     const persist = () => store.save(s0.id, st);
     let base, x, built;
@@ -81,9 +91,10 @@ export function makeLineTask(cfg) {
         <div id="${P}Map"></div>
         <p class="small rh-tip" id="${P}Tip"></p>
         <div class="tq-bpm"><div><b id="${P}Bpm">-</b><span>BPM</span></div><small id="${P}Best" class="muted"></small></div>
-        <div class="seg wide-seg" id="${P}ModeLive">${modes.map(v => `<button type="button" data-v="${v}" class="${v === st.mode ? "sel" : ""}">${MODE_NAMES[v]}</button>`).join("")}</div>
+        <div class="seg wide-seg" id="${P}ModeLive">${liveModes.map(v => `<button type="button" data-v="${v}" class="${v === st.mode ? "sel" : ""}">${MODE_NAMES[v]}</button>`).join("")}</div>
         <details class="tq-setup lv-opts" id="${P}Opts" open><summary>클릭 · 키 · 반주 <small class="muted" id="${P}OptSum"></small></summary>
           <div class="field" style="margin-top:6px"><label id="${P}ClickLabel">클릭 방식 (바로 바뀜)</label><div class="seg wide-seg" id="${P}ClickLive"></div></div>
+          <div class="field hidden" id="${P}FretBox" style="margin-top:8px"><label>시작 프렛 (바로 바뀜)</label><div class="seg wide-seg" id="${P}FretLive">${G.START_FRETS.map(f => `<button type="button" data-f="${f}" class="${f === st.fret ? "sel" : ""}">${f}프렛${f === 5 ? " · 권장" : ""}</button>`).join("")}</div><p class="muted small" style="margin:4px 0 0">1프렛은 손을 많이 벌려야 함. 5프렛에서 시작해 익숙해지면 내려감</p></div>
           <div class="field hidden" id="${P}KeyBox" style="margin-top:8px"><label>키 (바로 바뀜)</label><div class="seg key-seg" id="${P}KeyLive"></div></div>
           ${cfg.variation ? `<div class="field" style="margin-top:8px"><label>변형 (바로 바뀜)</label><div class="seg wide-seg" id="${P}VaryLive">${[["none", "원래 라인"], ...Object.entries(G.VARIATIONS)].map(([v, n]) => `<button type="button" data-v="${v}" class="${v === st.vary ? "sel" : ""}">${esc(n)}</button>`).join("")}</div></div>` : ""}
           <label class="tq-mon hidden" id="${P}CompWrap"><input type="checkbox" id="${P}Comp" ${st.comp ? "checked" : ""}> 코드 반주(건반·기타) 같이 듣기</label>
@@ -118,10 +129,10 @@ export function makeLineTask(cfg) {
     const jobs = mic.jobs;
     jobs.onIdle = () => uiPlaying(false);
 
-    const keyOf = () => (x && x.transposable ? (st.key ?? x.keyDefault) : null);
-    const lkey = () => `${x.id}|${st.mode === "judge" ? st.click : "free"}${x.transposable ? `|${keyOf()}` : ""}${st.vary !== "none" ? `|${st.vary}` : ""}`;
+    const keyOf = () => (x && x.transposable ? (st.key ?? x.keyDefault) : x && x.shiftable ? st.fret : null);
+    const lkey = () => `${x.id}|${st.mode === "judge" ? st.click : "free"}${x.transposable || x.shiftable ? `|${keyOf()}` : ""}${st.vary !== "none" ? `|${st.vary}` : ""}`;
     const bestKey = () => `${x.id}|${st.click}${st.vary !== "none" ? `|${st.vary}` : ""}`;
-    const startBpm = () => { const b = bestAll()[bestKey()]; return o.start === "best" && b ? b : x.bpm.start; };
+    const startBpm = () => { const b = Math.max(bestAll()[bestKey()] || 0, (getSetting("line.freeBest", {}) || {})[bestKey()] || 0); return o.start === "best" && b ? b : x.bpm.start; };
     const lad = () => st.lad[lkey()] || { bpm: startBpm(), fails: 0, best: bestAll()[bestKey()] || 0 };
     const clickName = () => (G.CLICK_MODES[st.click] || G.CLICK_MODES.beat).name;
     const plan = () => G.runPlan(x, built, cfg.reading ? Math.max(built.bars * 2, 4) : runBars, st.click, { comp: st.comp && !cfg.drumsOnly });
@@ -145,12 +156,14 @@ export function makeLineTask(cfg) {
       $(`#${P}ClickLabel`).textContent = x.style ? "반주 방식 (바로 바뀜)" : "클릭 방식 (바로 바뀜)";
       $(`#${P}ClickLive`).innerHTML = cm.map(v => `<button type="button" data-v="${v}" class="${v === st.click ? "sel" : ""}">${esc(x.style ? (v === "beat" ? "반주 계속" : G.CLICK_MODES[v].name.replace("무음", "반주 없이")) : G.CLICK_MODES[v].name)}</button>`).join("");
       $(`#${P}KeyBox`).classList.toggle("hidden", !x.transposable);
+      $(`#${P}FretBox`).classList.toggle("hidden", !x.shiftable);
+      container.querySelectorAll(`#${P}FretLive button`).forEach(b => b.classList.toggle("sel", Number(b.dataset.f) === st.fret));
       if (x.transposable) {
         const cur = keyOf();
         $(`#${P}KeyLive`).innerHTML = KEY_LIST.map(k => `<button type="button" data-k="${KEYS[k]}" class="${KEYS[k] === cur ? "sel" : ""}">${esc(keyName(KEYS[k]))}${KEYS[k] === x.keyDefault ? "<small>기본</small>" : ""}</button>`).join("");
       }
       $(`#${P}CompWrap`).classList.toggle("hidden", !(x.style && x.comp !== false && !cfg.drumsOnly));
-      $(`#${P}OptSum`).textContent = [x.style ? (st.click === "beat" ? "반주 계속" : clickName()) : clickName(), x.transposable ? `${keyName(keyOf())} 키` : "", x.style && !cfg.drumsOnly && x.comp !== false ? (st.comp ? "코드 반주 켬" : "드럼만") : x.style ? "드럼만" : ""].filter(Boolean).join(" · ");
+      $(`#${P}OptSum`).textContent = [x.style ? (st.click === "beat" ? "반주 계속" : clickName()) : clickName(), x.transposable ? `${keyName(keyOf())} 키` : x.shiftable ? `${st.fret}프렛부터` : "", x.style && !cfg.drumsOnly && x.comp !== false ? (st.comp ? "코드 반주 켬" : "드럼만") : x.style ? "드럼만" : ""].filter(Boolean).join(" · ");
     }
     function drawMap() {
       const el = $(`#${P}Map`);
@@ -186,7 +199,8 @@ export function makeLineTask(cfg) {
       $(`#${P}Tip`).textContent = x.tip || "";
       $(`#${P}Bpm`).textContent = L.bpm; $(`#${P}Bpm2`).textContent = L.bpm;
       const best = Math.max(L.best || 0, bestAll()[bestKey()] || 0);
-      $(`#${P}Best`).textContent = best ? `최고 통과 ${best} BPM${best >= x.bpm.target ? " · 목표 달성" : ` · 목표 ${x.bpm.target}`}` : `목표 ${x.bpm.target} BPM`;
+      const fb = (getSetting("line.freeBest", {}) || {})[bestKey()] || 0;
+      $(`#${P}Best`).textContent = [best ? `판정 최고 ${best}` : "", fb ? `혼자 연습 최고 ${fb}` : "", Math.max(best, fb) >= x.bpm.target ? "목표 달성" : `목표 ${x.bpm.target} BPM`].filter(Boolean).join(" · ");
       const judge = st.mode === "judge";
       $(`#${P}MicBox`).classList.toggle("hidden", !judge);
       $(`#${P}Go`).textContent = judge ? "판정 시작 (준비 4박 뒤 연주)" : cfg.reading ? "치기 시작 (준비 4박)" : `${MODE_NAMES[st.mode]} 시작 (준비 4박 · 반복)`;
@@ -196,7 +210,12 @@ export function makeLineTask(cfg) {
       const el = $(`#${P}Result`);
       if (!r) { el.classList.add("hidden"); return; }
       el.classList.remove("hidden");
-      if (r.free) { el.innerHTML = `<div class="tq-verdict ok">끝까지 침 <small>${r.bpm} BPM</small></div><p class="muted small" style="margin:6px 0 0">${esc(r.next)}</p>`; return; }
+      if (r.free) {
+        const step = o.step || 4, cur = lad().bpm;
+        el.innerHTML = `<div class="tq-verdict ok">끝까지 침 <small>${r.bpm} BPM</small></div><p class="muted small" style="margin:6px 0 0">${esc(r.next)}</p>` +
+          (r.suggest && cur < 200 ? `<button class="btn small primary" id="${P}Up" type="button" style="margin-top:8px">+${step} BPM으로 올리기 (${cur} → ${Math.min(200, cur + step)})</button>` : "");
+        return;
+      }
       el.innerHTML = judgeHtml(r) + timeHtml(r.time, r.bpm, r.clickName || "") + `<p class="muted small" style="margin:4px 0 0">${esc(r.next)}</p>`;
     }
     function drawAll() {
@@ -221,8 +240,14 @@ export function makeLineTask(cfg) {
         L2 = T.ladder(lad(), pass, o.step || 4);
         if (pass) { const b = bestAll(); if (!b[bestKey()] || b[bestKey()] < entry.bpm) { b[bestKey()] = entry.bpm; setSetting("line.best", b); } }
       }
-      const next = entry.free ? "끝까지 1번 = 통과 1회. 판정으로 바꾸면 박자를 확인하며 BPM을 올림" : pass ? `다음 판정은 ${L2.bpm} BPM` : L2.bpm < entry.bpm ? `2번 연속 실패 → ${L2.bpm} BPM으로 내림` : `같은 ${entry.bpm} BPM으로 한 번 더`;
-      st = { ...st, lad: { ...st.lad, [lkey()]: L2 }, last: { ...entry, id: x.id, next } };
+      let suggest = false;
+      if (entry.free) {
+        const k = lkey(), n = ((st.free || {})[k] || 0) + 1;
+        st = { ...st, free: { ...(st.free || {}), [k]: n } };
+        suggest = n >= UNIT;
+      }
+      const next = entry.free ? (suggest ? `이 BPM으로 ${UNIT}번 넘게 끝까지 침. 편하면 BPM을 올려 봄` : `끝까지 1번 = 통과 1회 · 이 BPM으로 ${(st.free || {})[lkey()]}/${UNIT}번`) : pass ? `다음 판정은 ${L2.bpm} BPM` : L2.bpm < entry.bpm ? `2번 연속 실패 → ${L2.bpm} BPM으로 내림` : `같은 ${entry.bpm} BPM으로 한 번 더`;
+      st = { ...st, lad: { ...st.lad, [lkey()]: L2 }, last: { ...entry, id: x.id, next, suggest } };
       if (cfg.reading) {
         st.done += 1;
         if (st.done % UNIT === 0) { st.units += 1; api.addUnit(1); api.toast(`${UNIT}문제 · 완료 ${st.units}회`); }
@@ -275,7 +300,7 @@ export function makeLineTask(cfg) {
           onNote: (e, t) => { if (!judge && evalOn()) evExpect(e, t); },
           onLoop: () => {
             if (!jobs.live(my)) return;
-            countPass({ free: true, bpm });
+            countPass({ free: true, bpm: lad().bpm });
             drawHead(); drawResult();
           },
           onEnd: () => {}
@@ -346,6 +371,22 @@ export function makeLineTask(cfg) {
       st = { ...st, click: b.dataset.v }; persist();
       drawAll();
     };
+    $(`#${P}FretLive`).onclick = e => {
+      const b = e.target.closest("[data-f]"); if (!b) return;
+      stopNow();
+      st = { ...st, fret: Number(b.dataset.f) }; persist(); load(); drawAll();
+    };
+    $(`#${P}Result`).addEventListener("click", e => {
+      if (e.target.id !== `${P}Up` || !x) return;
+      const L = lad(), step = o.step || 4, nb = Math.min(200, L.bpm + step);
+      const fb = getSetting("line.freeBest", {}) || {};
+      if (!fb[bestKey()] || fb[bestKey()] < L.bpm) { fb[bestKey()] = L.bpm; setSetting("line.freeBest", fb); }
+      const oldKey = lkey();
+      st = { ...st, lad: { ...st.lad, [oldKey]: { ...L, bpm: nb, fails: 0, best: L.best } }, free: { ...(st.free || {}), [oldKey]: 0 }, last: { ...st.last, suggest: false, next: `${nb} BPM으로 올림`, bpm: st.last.bpm } };
+      persist();
+      if (jobs.busy) setGrooveBpm(nb);
+      drawHead(); drawResult();
+    });
     $(`#${P}KeyLive`).onclick = e => {
       const b = e.target.closest("[data-k]"); if (!b) return;
       stopNow();
@@ -360,10 +401,12 @@ export function makeLineTask(cfg) {
     };
     $(`#${P}Comp`).onchange = e => { stopNow(); st = { ...st, comp: e.target.checked }; persist(); drawControls(); };
     container.querySelector(".bf-controls").addEventListener("click", e => {
-      const b = e.target.closest("[data-bpm]"); if (!b || jobs.busy || !x) return;
-      const L = lad();
-      st = { ...st, lad: { ...st.lad, [lkey()]: { ...L, bpm: Math.max(40, Math.min(200, L.bpm + Number(b.dataset.bpm))), fails: 0 } } };
+      const b = e.target.closest("[data-bpm]"); if (!b || !x) return;
+      if (jobs.busy && st.mode === "judge") return;   // 판정 중에는 못 바꿈. 같이·혼자 치기는 반복 중에도 바로 바뀜
+      const L = lad(), nb = Math.max(40, Math.min(200, L.bpm + Number(b.dataset.bpm)));
+      st = { ...st, lad: { ...st.lad, [lkey()]: { ...L, bpm: nb, fails: 0 } }, free: { ...(st.free || {}), [lkey()]: 0 } };
       persist(); drawHead();
+      if (jobs.busy) setGrooveBpm(nb);
     });
 
     // ── 내 라인(넣기·지우기) ──

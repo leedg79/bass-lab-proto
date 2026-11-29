@@ -146,12 +146,13 @@ test("병합 계획 계산", () => {
 
 test("레벨·완료 단위 정의가 결정 사항과 일치", () => {
   const counts = Object.fromEntries(MODULES.map(m => [m.id, m.levels.length]));
-  assert.deepEqual(counts, { notes: 4, rhythm: 4, groove: 6, bassline: 6, slap: 5 });
+  assert.deepEqual(counts, { notes: 4, rhythm: 5, groove: 6, bassline: 6, slap: 5 });
   assert.deepEqual(MODULES.find(m => m.id === "notes").levels.map(l => l.id), ["n1", "n2", "n3", "n4"]);
   assert.equal(MODULES.find(m => m.id === "notes").levels[0].tasks[0].unit, UNIT.noteCycle);
   const rhythm = MODULES.find(m => m.id === "rhythm");
-  assert.deepEqual(rhythm.levels[0].tasks.map(t => t.id), ["rhythm-loop", "metronome-challenge", "rhythm-reading", "beat-placement", "rest-sustain"]);
-  assert.ok(!rhythm.levels[2].tasks.some(t => t.id === "rest-sustain"));
+  assert.deepEqual(rhythm.levels[0].tasks.map(t => t.id), ["physical"]);
+  assert.deepEqual(rhythm.levels[1].tasks.map(t => t.id), ["rhythm-loop", "metronome-challenge", "rhythm-reading", "beat-placement", "rest-sustain"]);
+  assert.ok(!rhythm.levels[3].tasks.some(t => t.id === "rest-sustain"));
   const bl = MODULES.find(m => m.id === "bassline");
   assert.deepEqual(bl.levels.map(l => l.id), ["bl1", "bl2", "bl3", "bl4", "walk", "mine"]);
   assert.equal(taskName("bassline", "walk", "walking"), "워킹 베이스 · Walking Bass");

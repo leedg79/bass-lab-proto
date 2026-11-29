@@ -157,6 +157,7 @@ export const MODULES = [
   {
     id: "rhythm", name: "RHYTHM", sub: "박자 유지 · 템포 · 리듬 패턴", stage: 2,
     levels: [
+      { id: "r0", name: "L0 피지컬 기초 · 크로매틱", desc: "크로매틱 스파이더, 손가락 독립, 포지션 이동, 줄 건너뛰기, 오른손 교대·피크", tasks: [lt("physical", "크로매틱 스파이더 · Chromatic Spider")] },
       { id: "r1", name: "L1 온음표 · 2분 · 4분 · 8분", desc: "기본 음표 길이를 클릭에 맞춰 일정하게", tasks: RHYTHM_TASKS(true) },
       { id: "r2", name: "L2 8분 리듬 · 쉼표 · 지속음", desc: "8분음표 조합, 쉼표에서 소리 끊기, 길게 울리기", tasks: RHYTHM_TASKS(true) },
       { id: "r3", name: "L3 16분 · 16분 조합", desc: "16분음표, 점8분+16분, 박 쪼개기", tasks: RHYTHM_TASKS(false) },
@@ -170,7 +171,7 @@ export const MODULES = [
       { id: "g2", name: "L2 8분 · 근음·5도·옥타브", desc: "8분음표 펌핑, 근음–5음, 옥타브", tasks: GROOVE_TASKS },
       { id: "g3", name: "L3 펜타토닉 · 연결음 · 접근음", desc: "펜타토닉 음, 6음·♭7 연결, 반음 접근", tasks: GROOVE_TASKS },
       { id: "g4", name: "L4 장르 그루브 · 싱코페이션 · 필인", desc: "펑크·R&B·레게·디스코·블루스 그루브, 16분 싱코페이션, 기본 필인", tasks: GROOVE_TASKS },
-      { id: "gt", name: "기법 · 고스트 · 뮤팅 · 핑거/피크", desc: "고스트 노트, 소리 끊기(뮤팅), 두 손가락 교대·레이킹·피크", tasks: [lt("ghost-note", "고스트 노트 · Ghost Note"), lt("muting", "뮤팅 · Muting"), lt("finger-pick", "핑거·피크 · Finger/Pick")] },
+      { id: "gt", name: "기법 · 고스트 · 뮤팅", desc: "고스트 노트, 소리 끊기(뮤팅). 핑거·피크는 RHYTHM L0으로 옮김", tasks: [lt("ghost-note", "고스트 노트 · Ghost Note"), lt("muting", "뮤팅 · Muting")] },
       { id: "mine", name: "내 라인", desc: "직접 넣은(또는 악보로 받은) 그루브 라인", tasks: [MY_LINES] }
     ]
   },
@@ -240,6 +241,7 @@ export const MODULE_ORDER = MODULES.map(m => m.id);
 // ── 학습 주제 (세션 시작 전 선택, 1개 이상 복수 선택 가능) ──
 import { PATTERNS as RHYTHM_ROWS, PATTERN_TOPICS } from "../modules/groove/groove-data.js";
 import { LINES, LINE_TOPICS, GENRE_NAMES, PROGS, LEVEL_PROGS } from "./lines.js";
+import { SPIDER_TOPICS } from "./spider.js";
 const tp = list => list.map(([id, name]) => ({ id, name }));
 const uniq = a => [...new Set(a)];
 const rhythmTopics = (lvl, only = null) => tp(uniq(RHYTHM_ROWS.filter(r => r[1] === lvl).map(r => r[2])).filter(t => !only || only.includes(t)).map(t => [t, PATTERN_TOPICS[t]]));
@@ -247,6 +249,7 @@ const lineTopics = (mod, lvl, names) => tp(uniq(LINES.filter(r => r[1] === mod &
 const progTopics = lvl => tp(LEVEL_PROGS[lvl].map(id => [id, PROGS.find(p => p[0] === id)[1]]));
 
 const LEVEL_TOPICS = {
+  "rhythm/r0": tp(Object.entries(SPIDER_TOPICS)),
   ...Object.fromEntries(["r1", "r2", "r3", "r4"].map(l => [`rhythm/${l}`, rhythmTopics(l)])),
   ...Object.fromEntries(["g1", "g2", "g3", "g4"].map(l => [`groove/${l}`, lineTopics("groove", l, GENRE_NAMES)])),
   ...Object.fromEntries(["s1", "s2", "s3", "s4"].map(l => [`slap/${l}`, lineTopics("slap", l, LINE_TOPICS.slap)])),
@@ -256,7 +259,7 @@ const LEVEL_TOPICS = {
 const TASK_TOPICS = {
   ...Object.fromEntries(["r1", "r2", "r4"].map(l => [`rhythm/${l}/rest-sustain`, rhythmTopics(l, ["rest", "sustain", "tie"])])),
   ...Object.fromEntries(["bl1", "bl2", "bl3", "bl4"].flatMap(l => [[`bassline/${l}/jam`, []], [`bassline/${l}/builder`, []]])),
-  "groove/gt/ghost-note": [], "groove/gt/muting": [], "groove/gt/finger-pick": tp([["finger", "핑거"], ["pick", "피크"]])
+  "groove/gt/ghost-note": [], "groove/gt/muting": []
 };
 
 // 과제의 선택 가능한 학습 주제 (없으면 빈 배열 → 주제 선택 없이 시작)

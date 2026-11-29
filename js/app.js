@@ -45,7 +45,7 @@ import { micLevel, isMicOpen } from "./audio/mic.js";
 import { summary as evalSummary, summaryText as evalText } from "./eval/eval-core.js";
 import { paintRef, heatLevels } from "./render/marks.js";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 // 구현된 과제의 연습 화면 (모듈/과제 → 화면 모듈)
 // 화면 모듈: settingsHtml, bindSettings, readSettings, mount, clearFinder
@@ -583,12 +583,15 @@ function renderTask(modId, lvlId, taskId) {
 const EVAL_MODULES = ["notes", "rhythm", "groove", "bassline", "slap"];
 // 마이크 판정이 없는 과제(v2.10.0: 코드 구성음 평가 삭제)
 const NO_EVAL = new Set([]);
-// 마이크(연주 평가) 기본 켬. 세션 화면 버튼으로 바꾼 값을 기억함
+// 마이크(연주 평가) 기본 끔(BASS LAB v1.1: 편하게 연습). 세션 화면 버튼으로 켜면 그 값을 기억함. "마이크 없이 연습"이면 늘 끔
+// v1.1: 마이크 기본값을 끔으로 바꾸며 이전에 저장된 켬 값을 한 번 지움
+if (!Store.getSetting("eval.v11", false)) { Store.setSetting("eval.on", false); Store.setSetting("eval.v11", true); }
 const micWanted = s => {
   const o = (s && s.options) || {};
   if (o.mic === "on") return true;
   if (o.mic === "off") return false;
-  return Store.getSetting("eval.on", !window.__basslabMicDefaultOff);
+  if (Store.getSetting("mic.none", false)) return false;
+  return Store.getSetting("eval.on", false);
 };
 async function micOn() {
   if (Ev.isOn()) return true;
