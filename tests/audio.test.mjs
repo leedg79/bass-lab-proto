@@ -50,9 +50,9 @@ test("음원 파일: 목록의 mp3가 모두 있음", () => {
   for (const [k, list] of Object.entries(idx)) for (const m of list) assert.ok(sw.includes(`./sounds/${k}/${m}.mp3`), `sw ${k}/${m}`);
 });
 
-test("백킹 스타일 13종: 모든 진행에서 드럼·베이스·코드가 생기고 값이 정상", async () => {
+test("백킹 스타일 15종(디스코 추가): 모든 진행에서 드럼·베이스·코드가 생기고 값이 정상", async () => {
   const B = await import("../js/audio/backing.js");
-  assert.equal(Object.keys(B.STYLES).length, 13);
+  assert.equal(Object.keys(B.STYLES).length, 15);
   for (const st of Object.keys(B.STYLES)) for (const prog of Object.keys(B.PROGRESSIONS)) {
     const s = B.buildBacking({ prog, key: 7, style: st }, () => 0.5);
     for (const part of ["drums", "bass", "comp"]) assert.ok(s.events.some(e => e.part === part), `${st} ${prog} ${part}`);

@@ -39,7 +39,7 @@ export function sheetSvg(plan, { title = "BASS LAB Play Session", meta = "", top
     const y = top + r * rowH;
     const bars = plan.bars.slice(r * 4, r * 4 + 4);
     if (bars[0].barInSection === 1) {
-      o += `<text x="${padX}" y="${y + 40}" font-size="28" font-weight="800" fill="#2f6b12">${esc(bars[0].section)}</text>`;
+      o += `<text x="${padX}" y="${y + 40}" font-size="28" font-weight="800" fill="#7a4a00">${esc(bars[0].section)}</text>`;
       o += `<text x="${padX}" y="${y + 66}" font-size="13" fill="#777">${esc(topicName(bars[0].topic))}</text>`;
     }
     bars.forEach((b, i) => {
@@ -65,8 +65,8 @@ export function sheetSvg(plan, { title = "BASS LAB Play Session", meta = "", top
 
 // 다이어그램 색을 흰 바탕용으로
 function lightBox(svg) {
-  return svg.replace(/#3c485c/g, "#9aa3ad").replace(/#8c98a7/g, "#444").replace(/#dfe5ec/g, "#222").replace(/#c9d1db/g, "#222")
-    .replace(/fill="#10180a"/g, 'fill="#ffffff"').replace(/#a6f36b/g, "#2f6b12").replace(/#7d8a9c/g, "#777");
+  return svg.replace(/#46464f/g, "#9aa3ad").replace(/#9e9891/g, "#444").replace(/#ece7e0/g, "#222").replace(/#d6d1ca/g, "#222")
+    .replace(/fill="#1a1200"/g, 'fill="#ffffff"').replace(/#ffb547/g, "#7a4a00").replace(/#8f8a84/g, "#777");
 }
 
 // SVG → PNG 파일 (아이폰: 공유 시트, 그 외: 내려받기)

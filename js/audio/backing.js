@@ -16,13 +16,32 @@ export const PROGRESSIONS = {
   "pop": { name: "팝 I–V–vi–IV", bars: ["I", "V", "vi", "IV"], style: "straight" },
   "rock": { name: "록 I–♭VII–IV–I", bars: ["I", "♭VII", "IV", "I"], style: "straight" },
   "dorian-vamp": { name: "도리안 뱀프 im7–IV7", bars: ["im7", "IV7", "im7", "IV7"], style: "straight" },
-  "mixo-vamp": { name: "믹솔리디안 뱀프 I7–♭VII", bars: ["I7", "♭VII", "I7", "♭VII"], style: "straight" }
+  "mixo-vamp": { name: "믹솔리디안 뱀프 I7–♭VII", bars: ["I7", "♭VII", "I7", "♭VII"], style: "straight" },
+  // v2.12.0 장르별 백킹 재편으로 추가
+  "blues8": { name: "8마디 블루스", bars: ["I7", "V7", "IV7", "IV7", "I7", "V7", "I7", "V7"], style: "shuffle" },
+  "jazz-blues": { name: "재즈 블루스", bars: ["I7", "IV7", "I7", "vm7|I7", "IV7", "IV7", "I7", "VI7", "iim7", "V7", "I7|VI7", "iim7|V7"], style: "swing" },
+  "ns-4-3-6": { name: "네오소울 IVmaj7–iii7–vi7", bars: ["IVmaj7", "iiim7", "vim7", "vim7"], style: "neo-soul" },
+  "ns-4-III7-6": { name: "네오소울 IVmaj7–III7–vi7", bars: ["IVmaj7", "III7", "vim7", "vim7"], style: "neo-soul" },
+  "ns-2-3": { name: "네오소울 ii7–iii7 뱀프", bars: ["iim7", "iiim7", "iim7", "iiim7"], style: "neo-soul" },
+  "rnb-4-5-3-6": { name: "R&B IVmaj7–V7–iii7–vi7", bars: ["IVmaj7", "V7", "iiim7", "vim7"], style: "rnb" },
+  "rnb-1-4": { name: "R&B Imaj7–IVmaj7", bars: ["Imaj7", "IVmaj7", "Imaj7", "IVmaj7"], style: "rnb" },
+  "pop-6415": { name: "팝 vi–IV–I–V", bars: ["vi", "IV", "I", "V"], style: "straight" },
+  "pop-1645": { name: "팝 I–vi–IV–V", bars: ["I", "vi", "IV", "V"], style: "straight" },
+  "funk-i9": { name: "한 코드 뱀프 I9", bars: ["I7", "I7", "I7", "I7"], style: "funk" },
+  "rock-minor": { name: "록 i–♭VII–♭VI–♭VII", bars: ["i", "♭VII", "♭VI", "♭VII"], style: "rock" },
+  "metal-aeolian": { name: "메탈 i–♭VI–♭VII–i", bars: ["i", "♭VI", "♭VII", "i"], style: "metal" },
+  "metal-phrygian": { name: "메탈 프리지안 i–♭II", bars: ["i", "♭II", "i", "♭II"], style: "metal" },
+  "lydian-vamp": { name: "리디안 뱀프 Imaj7–II7", bars: ["Imaj7", "II7", "Imaj7", "II7"], style: "smooth-jazz" },
+  "locrian-vamp": { name: "로크리안 뱀프 iø7–♭IImaj7", bars: ["iø7", "♭IImaj7", "iø7", "♭IImaj7"], style: "metal" }
 };
 export const STYLES = {
   straight: "스트레이트(록·팝)", shuffle: "셔플(블루스)", swing: "스윙(재즈)", bossa: "보사노바", reggae: "레게(원 드롭)",
   rock: "하드 록 8비트", funk: "펑크 16비트", rnb: "R&B 그루브", "neo-soul": "네오 소울(스윙 16분)", "smooth-jazz": "스무드 재즈",
-  "slow-blues": "슬로우 블루스(12/8)", country: "컨트리 트레인", "half-time": "하프타임 발라드"
+  "slow-blues": "슬로우 블루스(12/8)", country: "컨트리 트레인", "half-time": "하프타임 발라드", metal: "메탈(투베이스 8비트)", disco: "디스코(4박 킥)"
 };
+// 파워 코드(근음·5음·옥타브)로 반주하는 스타일
+const POWER_STYLES = new Set(["metal"]);
+function powerVoicing(rootPc, quality = "") { const r = 40 + mod(rootPc - 4), f = quality === "ø7" ? 6 : 7; return [r, r + f, r + 12]; }
 // 텐션 보이싱(9음)을 쓰는 스타일
 const EXT_STYLES = new Set(["rnb", "neo-soul", "smooth-jazz", "funk"]);
 
@@ -88,7 +107,10 @@ const KITS = {
   "smooth-jazz": [...Array.from({ length: 8 }, (_, k) => ["hat", k / 2, k % 2 ? 0.3 : 0.45]), ["kick", 0, 0.7], ["kick", 1.75, 0.45], ["kick", 2.5, 0.6], ["tap", 1, 0.7], ["tap", 3, 0.7]],
   "slow-blues": [...[0, 1, 2, 3].flatMap(b => T3.map(t => ["ride", b + t, t ? 0.45 : 0.8])), ["kick", 0, 1], ["kick", 2, 0.9], ["kick", 2 + 2 / 3, 0.5], ["snare", 1, 0.9], ["snare", 3, 0.9]],
   country: [...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => ["snare", x, x === 1 || x === 3 ? 0.75 : 0.25]), ["kick", 0, 0.9], ["kick", 2, 0.9], ["hat", 1, 0.4], ["hat", 3, 0.4]],
-  "half-time": [...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => ["hat", x, x % 1 ? 0.35 : 0.55]), ["kick", 0, 1], ["kick", 1.5, 0.6], ["kick", 3.5, 0.5], ["snare", 2, 1]]
+  "half-time": [...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => ["hat", x, x % 1 ? 0.35 : 0.55]), ["kick", 0, 1], ["kick", 1.5, 0.6], ["kick", 3.5, 0.5], ["snare", 2, 1]],
+  metal: [...[0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => ["ride", x, x % 1 ? 0.5 : 0.75]), ...Array.from({ length: 16 }, (_, k) => ["kick", k / 4, k % 2 ? 0.55 : 0.8]), ["snare", 1, 1], ["snare", 3, 1]],
+  // 디스코: 4박 킥, 2·4박 스네어, &에 오픈 햇
+  disco: [[ "kick", 0, 1], ["kick", 1, 1], ["kick", 2, 1], ["kick", 3, 1], ["snare", 1, 0.9], ["snare", 3, 0.9], ...[0, 1, 2, 3].map(x => ["hat", x, 0.5]), ...[0.5, 1.5, 2.5, 3.5].map(x => ["ohat", x, 0.6])]
 };
 // 새 스타일 베이스: [위치, 근음 기준 반음, 길이] (3 = 코드 3음, 7 = 코드 7음 자리, 그 밖은 반음 그대로)
 const BASS_LINES = {
@@ -99,18 +121,22 @@ const BASS_LINES = {
   "smooth-jazz": [[0, 0, 1.4], [1.5, 7, 0.4], [1.75, 12, 0.2], [2.5, 0, 0.9], [3.5, 7, 0.4]],
   "slow-blues": [[0, 0, 0.6], [2 / 3, 0, 0.3], [1, 4, 0.6], [5 / 3, 4, 0.3], [2, 7, 0.6], [8 / 3, 7, 0.3], [3, 9, 0.6], [11 / 3, 10, 0.3]],
   country: [[0, 0, 0.9], [2, 7, 0.9], [3.5, -1, 0.4]],
-  "half-time": [[0, 0, 1.4], [1.5, 0, 0.4], [2, 7, 1.4], [3.5, 12, 0.4]]
+  "half-time": [[0, 0, 1.4], [1.5, 0, 0.4], [2, 7, 1.4], [3.5, 12, 0.4]],
+  metal: Array.from({ length: 16 }, (_, k) => [k / 4, 0, 0.2]),
+  disco: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => [x, x % 1 ? 12 : 0, 0.35])
 };
 // 새 스타일 코드 반주: [위치, 길이, 세기, 업]
 const COMP_HITS = {
   rock: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(x => [x, 0.4, x % 1 ? 0.4 : 0.55, false]),
+  disco: [[0.5, 0.2, 0.5], [1.5, 0.2, 0.5], [2.5, 0.2, 0.5], [3.5, 0.2, 0.5]],
   funk: [[0, 0.14, 0.6], [0.75, 0.12, 0.45, true], [1.5, 0.14, 0.5], [2.25, 0.12, 0.45, true], [2.5, 0.14, 0.55], [3.5, 0.12, 0.45, true]],
   rnb: [[0, 1.4, 0.42], [1.75, 0.5, 0.35, true], [2.5, 1.3, 0.42]],
   "neo-soul": [[0, 1.5, 0.4], [1.75, 0.4, 0.32, true], [2.5, 1.2, 0.38]],
   "smooth-jazz": [[0, 1.9, 0.36], [2, 1.9, 0.34]],
   "slow-blues": [[1, 0.5, 0.45], [1 + 2 / 3, 0.25, 0.35, true], [3, 0.5, 0.45], [3 + 2 / 3, 0.25, 0.35, true]],
   country: [[1, 0.4, 0.5], [1.5, 0.3, 0.35, true], [3, 0.4, 0.5], [3.5, 0.3, 0.35, true]],
-  "half-time": [[0, 1.8, 0.45], [2, 1.8, 0.42]]
+  "half-time": [[0, 1.8, 0.45], [2, 1.8, 0.42]],
+  metal: [0, 0.5, 0.75, 1.5, 2, 2.5, 2.75, 3.5].map(x => [x, 0.22, x % 1 ? 0.45 : 0.6])
 };
 
 // 결과 이벤트: { part: "drums"|"bass"|"comp", beat, dur, kind | midi | midis, vel }
@@ -193,7 +219,7 @@ export function buildBacking({ prog = "blues12", key = 9, style = null, compPatt
       for (let k = 0; k < 8; k++) ev.push({ part: "bass", beat: t0 + k * 0.5, dur: 0.42, midi: k === 6 || k === 7 ? R + 7 : R, vel: k % 2 ? 0.7 : 0.9 });
     }
     // 코드 반주
-    const v = voicer ? voicer(b, i) : EXT_STYLES.has(st) ? extVoicing(b.rootPc, b.quality) : voicing(b.rootPc, b.quality);
+    const v = voicer ? voicer(b, i) : POWER_STYLES.has(st) ? powerVoicing(b.rootPc, b.quality) : EXT_STYLES.has(st) ? extVoicing(b.rootPc, b.quality) : voicing(b.rootPc, b.quality);
     if (!comp) return;
     if (compPattern) { for (const h of compPattern) ev.push({ part: "comp", beat: t0 + h.b, dur: h.mute ? 0.08 : h.d ?? 0.4, midis: v, vel: h.mute ? 0.25 : h.acc ? 0.6 : 0.48, up: !!h.up, mute: !!h.mute }); return; }
     if (COMP_HITS[st]) { for (const [x, d, vel, up] of COMP_HITS[st]) ev.push({ part: "comp", beat: t0 + x, dur: d, midis: v, vel, up: !!up }); return; }

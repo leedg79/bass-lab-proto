@@ -3,11 +3,14 @@
 import { SCALES, blocks, keyName, scaleTitle } from "../../theory/scales.js";
 import { TUNING } from "../../theory/notes.js";
 import { LICK_SETS } from "./lick-data.js";
+import { GENRES, GENRE_LICK_ROWS, DIFF_NAMES } from "./genre-data.js";
 import { LICK_LEVELS } from "../../data/catalog.js";
 
 const mod = n => ((n % 12) + 12) % 12;
 const BEAT = 12, BAR = 48;
-const DUR = { w: 48, h: 24, "q.": 18, q: 12, "e.": 9, e: 6, s: 3, t: 4 };
+// x = 16분 셋잇단(2틱), y = 1틱(12/8의 16분 셋잇단 근사용), u = 4분 셋잇단·12/8의 4분음표(8틱). "t+h"처럼 더하면 이어지는 긴 음
+const DUR = { w: 48, h: 24, "q.": 18, q: 12, "e.": 9, e: 6, s: 3, t: 4, x: 2, y: 1, u: 8 };
+const DUR_RE = "(?:w|h|q\\.|q|e\\.|e|s|t|x|y|u)";
 
 // 릭 전용 스케일(검사·도수 표기용)
 export const EXTRA_SCALES = {
@@ -22,24 +25,31 @@ export const scaleNameOf = id => (EXTRA_SCALES[id] || SCALES[id]).name;
 const SUB_LEVEL = Object.fromEntries(LICK_LEVELS.flatMap(l => l.subs.map(([id]) => [id, l.id])));
 export const USE_NAMES = { f: "필인", i: "인트로", c: "클라이맥스", t: "턴어라운드", e: "엔딩", l: "라인", r: "리프", a: "아르페지오" };
 export const FEEL_NAMES = { straight: "스트레이트", shuffle: "셔플", triplet: "셋잇단" };
-export const TECH_NAMES = { b: "벤딩", r: "릴리스", h: "해머온", p: "풀오프", sl: "슬라이드", "~": "비브라토", ds: "더블스톱", c: "경과음" };
+export const TECH_NAMES = { b: "벤딩", r: "릴리스", h: "해머온", p: "풀오프", sl: "슬라이드", "~": "비브라토", ds: "더블스톱", c: "경과음", g: "꾸밈음 슬라이드" };
 
 // "2-8+1-8:eb2~" → { notes:[{s,f}], dur, bend, rel, h, p, sl, vib, chrom, rest }
 export function parseToken(tok) {
   const [pos, spec] = tok.split(":");
-  const m = /^(w|h|q\.|q|e\.|e|s|t)(.*)$/.exec(spec || "");
+  const m = new RegExp(`^(${DUR_RE}(?:\\+${DUR_RE})*)(.*)$`).exec(spec || "");
   if (!m) throw new Error(`길이 해석 불가: ${tok}`);
-  const dur = DUR[m[1]];
+  const dur = m[1].split("+").reduce((a, k) => a + DUR[k], 0);
   let rest = m[2];
-  const ev = { dur, bend: 0, rel: false, h: false, p: false, sl: false, vib: false, chrom: false, ghost: false, rest: pos === "-" };
+  const ev = { dur, bend: 0, rel: false, h: false, p: false, sl: false, vib: false, chrom: false, grace: 0, rest: pos === "-" };
   const take = re => { const x = re.exec(rest); if (x) rest = rest.replace(re, ""); return x; };
+  // 꾸밈음 슬라이드: g-1 = 한 프렛 아래에서 미끄러져 들어감, g2 = 두 프렛 위에서
+  const g = take(/g(-?\d+)/); if (g) ev.grace = Number(g[1]);
+  // 꾸밈음 해머·풀: k-2 = 두 프렛 아래 꾸밈음에서 해머, k2 = 두 프렛 위 꾸밈음에서 풀(첫 음에만)
+  const k = take(/k(-?\d+)/); if (k) { ev.grace = Number(k[1]); ev.graceHP = true; }
+  if (take(/bq/)) ev.bend = 0.5;          // ¼ 벤딩
   const b = take(/b([123])/); if (b) ev.bend = Number(b[1]);
   if (take(/sl/)) ev.sl = true;
   if (take(/r/)) ev.rel = true;
   if (take(/h/)) ev.h = true;
   if (take(/p/)) ev.p = true;
   if (take(/~/)) ev.vib = true;
-  if (take(/x/)) ev.ghost = true;   // 고스트 노트(뮤트한 소리)
+  if (take(/m/)) ev.ghost = true;   // 고스트 노트(뮤트한 소리, 베이스)
+  if (take(/T/)) ev.thumb = true;   // 슬랩 엄지
+  if (take(/P/)) ev.pop = true;     // 슬랩 팝
   if (take(/c/)) ev.chrom = true;
   if (rest) throw new Error(`기법 해석 불가: ${tok}`);
   ev.notes = ev.rest ? [] : pos.split("+").map(x => { const [s, f] = x.split("-").map(Number); return { s, f }; });
@@ -85,13 +95,47 @@ export function setCustomLicks(rows) {
   LICKS.splice(BUILTIN, LICKS.length - BUILTIN);
   for (const r of rows) { try { LICKS.push(buildLick(r)); } catch (_) {} }
 }
-export const lickById = id => LICKS.find(l => l.id === id) || null;
+
+// ── 장르·기타리스트 릭 (genre-data.js) ──
+const PLAYER = Object.fromEntries(GENRES.flatMap(g => g.players.map(p => [`${g.id}/${p.id}`, { ...p, genre: g.id, genreName: g.name }])));
+export const playerOf = l => (l && l.genreLick ? PLAYER[`${l.genre}/${l.player}`] || null : null);
+// 장르 릭 한 줄 → 릭 객체(기본 릭과 같은 모양 + genre·player·diff)
+export function buildGenreLick(row) {
+  const [id, genre, player, diff, scale, key, use, feel, notesStr, chordStr, name, note] = row;
+  const events = notesStr.split(" ").map(parseToken);
+  let t = 0;
+  for (const e of events) { e.at = t; t += e.dur; }
+  void diff;   // 줄에 적힌 난이도는 쓰지 않고 절대 기준으로 자동 계산(v2.11.0)
+  const l = { id, sub: player, level: `g-${genre}`, genre, player, diff: 1, scale, key, use, feel, events, chords: parseChords(chordStr), ticks: t, bars: Math.ceil(t / BAR), name: name || "", note: note || "", custom: false, genreLick: true };
+  l.diff = difficultyOf(l);
+  return l;
+}
+export const GENRE_LICKS = [];
+export function setGenreRows(rows) {
+  GENRE_LICKS.splice(0, GENRE_LICKS.length);
+  for (const r of rows) { try { GENRE_LICKS.push(buildGenreLick(r)); } catch (e) { console.warn("장르 릭 해석 실패", r[0], e.message); } }
+}
+setGenreRows(GENRE_LICK_ROWS);
+export { GENRES, DIFF_NAMES };
+// 장르·기타리스트·난이도로 고르기(빈 값 = 전체)
+export function genreLicks({ genre = null, player = null, diff = null } = {}) {
+  return GENRE_LICKS.filter(l => (!genre || l.genre === genre) && (!player || l.player === player) && (!diff || l.diff === Number(diff)));
+}
+// 기본 릭 모음: 내장 릭만, 난이도 → 분류 순서 → 번호
+const LEVEL_ORDER = Object.fromEntries(LICK_LEVELS.map((l, i) => [l.id, i]));
+export function basicLicksSorted() {
+  return LICKS.filter(l => !l.custom).map((l, i) => ({ l, i, d: difficultyOf(l) })).sort((a, b) => a.d - b.d || (LEVEL_ORDER[a.l.level] ?? 99) - (LEVEL_ORDER[b.l.level] ?? 99) || a.i - b.i).map(x => x.l);
+}
+export const allLicks = () => [...LICKS, ...GENRE_LICKS];
+export const lickById = id => LICKS.find(l => l.id === id) || GENRE_LICKS.find(l => l.id === id) || null;
+export const lickDifficulty = l => difficultyOf(l);
 
 // 검사: 길이 2마디 이내, 음은 스케일(코드 구간은 코드 스케일) 안 또는 경과음 표시, 벤딩 목표음도 스케일 안,
 // 해머·풀·슬라이드·릴리스는 같은 줄에서 방향이 맞아야 함
 export function validate(l) {
   const errs = [];
-  const maxBars = l.custom ? 4 : 2;
+  const maxBars = l.genreLick ? 8 : l.custom ? 4 : 2;
+  const maxFret = l.genreLick ? 24 : 17;
   if (l.ticks > maxBars * BAR) errs.push(`길이 ${l.ticks / BAR}마디 > ${maxBars}마디`);
   let prev = null;
   for (const e of l.events) {
@@ -102,10 +146,10 @@ export function validate(l) {
     // 코드가 있어도 키 스케일 음은 허용
     if (ch) for (const x of stepsOf(l.scale)) allowed.add(mod(l.key + x));
     for (const n of e.notes) {
-      if (n.s < 1 || n.s > 6 || n.f < 0 || n.f > 17) errs.push(`${n.s}-${n.f} 범위 밖`);
+      if (n.s < 1 || n.s > 6 || n.f < 0 || n.f > maxFret) errs.push(`${n.s}-${n.f} 범위 밖`);
       const pc = mod(midiOf(n.s, n.f));
       if (!e.chrom && !e.rel && !allowed.has(pc)) errs.push(`${n.s}-${n.f} 스케일 밖`);
-      if (e.bend && !allowed.has(mod(pc + e.bend))) errs.push(`${n.s}-${n.f} 벤딩 목표음 스케일 밖`);
+      if (e.bend >= 1 && !e.chrom && !allowed.has(mod(pc + e.bend))) errs.push(`${n.s}-${n.f} 벤딩 목표음 스케일 밖`);
     }
     const n = e.notes[0];
     if ((e.h || e.p || e.sl || e.rel) && (!prev || prev.notes[0].s !== n.s)) errs.push(`${n.s}-${n.f} 같은 줄 연결 아님`);
@@ -139,7 +183,7 @@ export function realize(l, toKey = l.key) {
     const midi = midiOf(n.s, n.f);
     const ch = chordAt(chords, e.at);
     const lab = m => ({ deg: DEG_GENERIC[mod(m - toKey)], cdeg: ch ? degreeLabel(m - ch.root, ch) : null });
-    const a = lab(midi), b = e.bend ? lab(midi + e.bend) : null;
+    const a = lab(midi), b = e.bend >= 1 ? lab(midi + e.bend) : null;
     notes.push({ ...n, at: e.at, midi, deg: a.deg, cdeg: a.cdeg, bendDeg: b ? (b.cdeg || b.deg) : null, chord: ch ? ch.name : null });
   }
   // 블록: 기준 스케일(진행 릭은 키 스케일) 블록 중 릭 음을 가장 많이 포함하는 것
@@ -166,7 +210,7 @@ export function realize(l, toKey = l.key) {
   const techs = new Set();
   for (const e of events) {
     if (e.bend) techs.add("b"); if (e.rel) techs.add("r"); if (e.h) techs.add("h"); if (e.p) techs.add("p");
-    if (e.sl) techs.add("sl"); if (e.vib) techs.add("~"); if (e.notes.length > 1) techs.add("ds"); if (e.chrom) techs.add("c");
+    if (e.sl) techs.add("sl"); if (e.grace) techs.add("g"); if (e.vib) techs.add("~"); if (e.notes.length > 1) techs.add("ds"); if (e.chrom) techs.add("c");
   }
   return {
     ...l, key: toKey, delta: d, events, chords, notes, techs: [...techs],
@@ -202,16 +246,32 @@ export function overText(r) {
   return o.map(x => (x.startsWith("→") ? `${x.replace("→ V7", "")}${keyName(r.key + 7, "major")}7 → ${kn}m` : kn + x)).join(", ");
 }
 
-// 난이도: 1 = 8분음표 이하·쉬운 벤딩, 2 = 셋잇단·경과음·1음반 벤딩, 3 = 16분음표·얼터드
-export function difficultyOf(l) {
-  let lv = 1;
-  for (const e of l.events) {
-    if (e.dur === 4 || e.chrom || e.bend === 3 || e.dur === 18) lv = Math.max(lv, 2);
-    if (e.dur === 3) lv = 3;
+// 난이도(v2.11.0 절대 기준): 다섯 항목을 0~2점으로 매겨 합계 0~3 초급(1) · 4~6 중급(2) · 7~10 고급(3)
+//  길이(1마디 0 · 2마디 1 · 3마디 이상 2), 음 개수(8개 이하 0 · 9~20 1 · 21 이상 2),
+//  박자(8분까지 0 · 8분 셋잇단 1 · 16분·16분 셋잇단 2), 펜타토닉 밖 음(없음 0 · 1~2개 1 · 3개 이상 2),
+//  테크닉 종류(벤딩·릴리스·해머·풀·슬라이드·꾸밈음·비브라토·더블스톱 중 0~1종 0 · 2~3종 1 · 4종 이상 2)
+function minorLike(id) { return ["minor-penta", "blues", "mixed-blues", "natural-minor", "harmonic-minor", "melodic-minor", "dorian", "phrygian", "aeolian", "locrian", "altered", "phrygian-dominant"].includes(id); }
+export function difficultyParts(l) {
+  const evs = l.events.filter(e => !e.rest);
+  const length = l.bars <= 1 ? 0 : l.bars === 2 ? 1 : 2;
+  const count = evs.length <= 8 ? 0 : evs.length <= 20 ? 1 : 2;
+  let rhythm = 0;
+  for (const e of evs) {
+    const m = ((e.at % 12) + 12) % 12;
+    if ([1, 2, 3].includes(e.dur) || ![0, 4, 6, 8].includes(m)) { rhythm = 2; break; }
+    if ((m === 4 || m === 8) && l.feel !== "shuffle") rhythm = Math.max(rhythm, 1);
   }
-  if (l.chords.some(c => c.scale === "altered")) lv = 3;
-  return lv;
+  const penta = (minorLike(l.scale) ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9]).map(x => mod(l.key + x));
+  let outN = 0;
+  for (const e of evs) for (const n of e.notes) if (!penta.includes(mod(midiOf(n.s, n.f)))) outN++;
+  const outside = outN === 0 ? 0 : outN <= 2 ? 1 : 2;
+  const t = new Set();
+  for (const e of evs) { if (e.bend) t.add("b"); if (e.rel) t.add("r"); if (e.h) t.add("h"); if (e.p) t.add("p"); if (e.sl) t.add("sl"); if (e.grace) t.add("g"); if (e.vib) t.add("~"); if (e.notes.length > 1) t.add("ds"); }
+  const tech = t.size <= 1 ? 0 : t.size <= 3 ? 1 : 2;
+  const total = length + count + rhythm + outside + tech;
+  return { length, count, rhythm, outside, tech, total, level: total <= 3 ? 1 : total <= 6 ? 2 : 3 };
 }
+export function difficultyOf(l) { return difficultyParts(l).level; }
 
 export function licksFor(levelId, subs = null) {
   return LICKS.filter(l => l.level === levelId && (!subs || !subs.length || subs.includes(l.sub)));

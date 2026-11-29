@@ -144,39 +144,39 @@ test("병합 계획 계산", () => {
   assert.deepEqual(plan, { added: 1, replaced: 1, total: 4 });
 });
 
-test("레벨·완료 단위 정의가 결정 사항과 일치(베이스 v0.5: 7개 모듈)", () => {
+test("레벨·완료 단위 정의가 결정 사항과 일치", () => {
   const counts = Object.fromEntries(MODULES.map(m => [m.id, m.levels.length]));
-  assert.deepEqual(counts, { notes: 2, rhythm: 5, groove: 4, technique: 0, arps: 7, slap: 0, ear: 3 });
-  // 7개 모듈(사용자 결정): 음 찾기, 박자 유지, 장르별 그루브, 테크닉, 코드톤·스케일, 슬랩, 청음
-  assert.deepEqual(MODULES.map(m => m.id), ["notes", "rhythm", "groove", "technique", "arps", "slap", "ear"]);
-  assert.ok(MODULES.find(m => m.id === "slap").soon);   // 다른 모듈은 베이스용으로 바꾼 뒤 추가, E4는 베이스 라인이 생기면 추가
-  const notes = MODULES.find(m => m.id === "notes");
-  assert.equal(notes.levels[0].tasks[0].unit, UNIT.noteCycle);
-  assert.deepEqual(notes.levels.map(l => l.name), ["N1 무작위 2현", "N2 전체 4현"]);
-  const ear = MODULES.find(m => m.id === "ear");
-  assert.equal(ear.levels[0].tasks[0].unit.size, 24);
-  assert.equal(ear.levels[1].tasks[0].unit.size, 24);
-  assert.deepEqual(ear.levels.map(l => l.id), ["e1", "e2", "e3"]);
+  assert.deepEqual(counts, { notes: 4, rhythm: 4, groove: 6, bassline: 6, slap: 5 });
+  assert.deepEqual(MODULES.find(m => m.id === "notes").levels.map(l => l.id), ["n1", "n2", "n3", "n4"]);
+  assert.equal(MODULES.find(m => m.id === "notes").levels[0].tasks[0].unit, UNIT.noteCycle);
+  const rhythm = MODULES.find(m => m.id === "rhythm");
+  assert.deepEqual(rhythm.levels[0].tasks.map(t => t.id), ["rhythm-loop", "metronome-challenge", "rhythm-reading", "beat-placement", "rest-sustain"]);
+  assert.ok(!rhythm.levels[2].tasks.some(t => t.id === "rest-sustain"));
+  const bl = MODULES.find(m => m.id === "bassline");
+  assert.deepEqual(bl.levels.map(l => l.id), ["bl1", "bl2", "bl3", "bl4", "walk", "mine"]);
+  assert.equal(taskName("bassline", "walk", "walking"), "워킹 베이스 · Walking Bass");
+  assert.equal(levelName("slap", "s4"), "L4 펑크 · 디스코 슬랩 그루브");
 });
 
 test("학습 주제: 목록·기록·일간 집계", async () => {
   const { topicsFor, topicLabel } = await import("../js/data/catalog.js");
-  assert.deepEqual(topicsFor("ear", "e2", "interval").map(t => t.id), ["2-3", "4-5", "6-7", "octave-compound"]);
-  assert.equal(topicsFor("ear", "e3", "chord-ear").length, 4);
+  assert.deepEqual(topicsFor("rhythm", "r1", "rest-sustain").map(t => t.id), ["sustain", "rest"]);
+  assert.deepEqual(topicsFor("bassline", "walk", "walking").map(t => t.id), ["w1", "w2", "w3", "w4", "w5", "w6", "w7"]);
   assert.deepEqual(topicsFor("notes", "n1", "note-finder"), []);
-  assert.equal(topicLabel("ear", "e2", "interval", ["2-3", "6-7"]), "2·3도 + 6·7도");
+  assert.deepEqual(topicsFor("bassline", "bl2", "jam"), []);
+  assert.equal(topicLabel("groove", "g4", "groove-practice", ["funk", "reggae"]), "펑크 + 레게");
 
-  let s = C.createSession({ module: "ear", level: "e2", task: "interval", type: "ear", topics: ["6-7", "2-3"] }, T0);
+  let s = C.createSession({ module: "groove", level: "g4", task: "groove-practice", type: "finding", topics: ["reggae", "funk"] }, T0);
   const r1 = C.finish(s, T0 + sec(100));
-  assert.deepEqual(r1.topics, ["6-7", "2-3"]);
-  s = C.createSession({ module: "ear", level: "e2", task: "interval", type: "ear", topics: ["2-3", "6-7"] }, T0 + sec(200));
+  assert.deepEqual(r1.topics, ["reggae", "funk"]);
+  s = C.createSession({ module: "groove", level: "g4", task: "groove-practice", type: "finding", topics: ["funk", "reggae"] }, T0 + sec(200));
   const r2 = C.finish(s, T0 + sec(260));
-  s = C.createSession({ module: "ear", level: "e2", task: "interval", type: "ear", topics: ["2-3"] }, T0 + sec(300));
+  s = C.createSession({ module: "groove", level: "g4", task: "groove-practice", type: "finding", topics: ["funk"] }, T0 + sec(300));
   const r3 = C.finish(s, T0 + sec(330));
   const d = J.summarizeDay([r1, r2, r3], "2026-11-25");
-  const topics = d.modules.ear.levels.e2.tasks["interval"].topics;
-  assert.equal(topics["2-3+6-7"].sec, 160);   // 순서가 달라도 같은 조합
-  assert.equal(topics["2-3"].sec, 30);
+  const topics = d.modules.groove.levels.g4.tasks["groove-practice"].topics;
+  assert.equal(topics["funk+reggae"].sec, 160);   // 순서가 달라도 같은 조합
+  assert.equal(topics["funk"].sec, 30);
 });
 
 test("세션 대기(연습 시작 전)·연습 시작·세션 중 설정 변경", async () => {

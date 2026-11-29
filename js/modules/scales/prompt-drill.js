@@ -5,15 +5,7 @@ import { scaleBoardSvg } from "../../render/scaleboard.js";
 import { getSetting, setSetting } from "../../core/storage.js";
 import { esc, makeStore, segHtml, bindPicker, readSel } from "./common.js";
 import * as D from "./drill-core.js";
-import { loadInstrument, playNote, masterOut } from "../../audio/sampler.js";
-import { unlockAudio, getAudioContext } from "../../audio/context.js";
-
-// 정답 음 차례로 듣기(베이스 음색)
-async function playMidis(midis) {
-  await unlockAudio(); await loadInstrument("bass");
-  const ctx = getAudioContext(), t0 = ctx.currentTime + 0.05;
-  midis.forEach((m, i) => playNote("bass", m, t0 + i * 0.34, 0.45, { gain: 0.8, out: masterOut(ctx) }));
-}
+import { pcsTarget, midiAt } from "../../eval/targets.js";
 
 // 공용 설정: 연습 구간, 제한시간
 export function regionTimeHtml(p) {
@@ -57,9 +49,11 @@ export function mountPromptDrill(container, api, opts) {
       </div>
       <div class="cycle-dots" id="pdDots"></div>
       <div class="timer-wrap"><div class="timer-track"><div id="pdBar"></div></div><div class="timer-text" id="pdTimer">0.0</div></div>
+      <div class="ctl-dock">
       <div class="nf-actions">
         <button class="btn primary wide" id="pdReveal" type="button">정답 확인</button>
         <button class="btn primary wide hidden" id="pdNext" type="button">다음 문제 →</button>
+      </div>
       </div>
       <div class="answer-area" id="pdAnswer"></div>
       <div class="field inline-time">
@@ -77,10 +71,17 @@ export function mountPromptDrill(container, api, opts) {
     if (index + 1 >= deck.length) { cycleNo++; deck = opts.makeDeck(cycleNo); index = -1; done = 0; }
     index++;
     st = { ...st, deck, index, done, cycleNo, promptNo: st.promptNo + 1, current: { start: api.elapsedMs(), revealed: false, timedOut: false } };
-    persist(); draw();
+    persist(); draw(); evalPrompt();
+  }
+  // 연주 평가: 제한시간 동안 친 음이 이 스케일 안의 음인지 + 구성음을 모두 쳤는지(수행시간 = 모든 구성음을 친 순간)
+  function evalPrompt() {
+    const p = st.deck[Math.max(0, st.index)];
+    if (!api.eval || !p || !st.current || st.current.revealed) return;
+    api.eval.prompt(pcsTarget(`${p.title} ${p.main}`.trim(), p.shape.map(n => midiAt(n.s, n.f))));
   }
   function doReveal(timedOut) {
     if (!st.current || st.current.revealed) return;
+    if (api.eval) api.eval.end();
     const done = st.done + 1;
     const complete = done >= st.deck.length;
     st = { ...st, done, units: st.units + (complete ? 1 : 0), current: { ...st.current, revealed: true, timedOut } };
@@ -103,17 +104,11 @@ export function mountPromptDrill(container, api, opts) {
     const ans = $("#pdAnswer");
     if (c.revealed) {
       const changed = new Set(p.changed || []);
-      const marks = [
-        ...(p.ghost || []).map(n => ({ s: n.s, f: n.f, label: n.label, kind: n.root ? "ghostRoot" : "ghost" })),
-        ...p.shape.map(n => ({ s: n.s, f: n.f, label: n.label, kind: changed.has(`${n.s}-${n.f}`) ? "changed" : n.root ? "root" : "note" }))
-      ];
+      const marks = p.shape.map(n => ({ s: n.s, f: n.f, label: n.label, kind: changed.has(`${n.s}-${n.f}`) ? "changed" : n.root ? "root" : "note" }));
       ans.innerHTML = `
         <div class="answer-title">${esc(p.title)}${c.timedOut ? ' <span class="tag">시간 종료</span>' : ""}</div>
-        <div class="fretboard">${scaleBoardSvg(marks, { from: p.from, to: p.to, path: p.path || null })}</div>
-        <div class="answer-note">${esc(p.answer || "")}${changed.size ? ` · 주황 = ${esc(opts.changedText || "앞 모드와 달라진 음")}` : ""} · 초록 = 근음${p.ghost && p.ghost.length ? " · 흐린 원 = 같은 자리의 다른 코드톤" : ""}</div>
-        ${p.midis ? '<button class="btn small" type="button" id="pdListen" style="margin-top:8px">소리 듣기(올라갔다 내려오기)</button>' : ""}`;
-      const lb = ans.querySelector("#pdListen");
-      if (lb) lb.onclick = () => playMidis(p.midis).catch(e => api.toast("소리를 켤 수 없음: " + e.message));
+        <div class="fretboard">${scaleBoardSvg(marks, { from: p.from, to: p.to })}</div>
+        <div class="answer-note">${esc(p.answer || "")}${changed.size ? " · 주황 = 앞 모드와 달라진 음" : ""} · 초록 = 근음</div>`;
     } else {
       // 문제 중에는 구간만(음 표시 없음)
       let from = Math.max(0, p.region.lo - 1); if (from <= 1) from = 0;
@@ -140,7 +135,8 @@ export function mountPromptDrill(container, api, opts) {
   };
   draw(); tick();
   const timer = setInterval(tick, 100);
-  return () => clearInterval(timer);
+  evalPrompt();
+  return () => { clearInterval(timer); if (api.eval) api.eval.end(); };
 }
 
 export function clearStore(key) { makeStore(key).clear(); }

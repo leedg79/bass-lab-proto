@@ -2,9 +2,11 @@
 // 기존 BASS LAB Note Finder의 흐름을 유지: 문제 카드 → 제한시간 → 정답 확인 → 지판 정답 → 다음 문제
 
 import * as F from "./finder-core.js";
-import { positionsOf, ALL_STRINGS, stringLabel } from "../../theory/notes.js";
+import { stringLabel } from "../../theory/notes.js";
 import { fretboardSvg } from "../../render/fretboard.js";
+import { scaleBoardSvg } from "../../render/scaleboard.js";
 import { getSetting, setSetting } from "../../core/storage.js";
+import { countTarget } from "../../eval/targets.js";
 
 const KEY = "basslab:nf";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -60,14 +62,17 @@ export function mount(container, api) {
         <div class="prompt-main" id="nfNote">-</div>
         <div class="prompt-sub" id="nfSub">ALL STRINGS (0~15F)</div>
       </div>
-      <div class="cycle-dots" id="nfDots">${Array.from({ length: F.CYCLE_SIZE }, () => "<i></i>").join("")}</div>
+      <div class="fretboard hidden" id="nfGiven"></div>
+      <div class="cycle-dots" id="nfDots">${Array.from({ length: F.cycleSize(st.level) }, () => "<i></i>").join("")}</div>
       <div class="timer-wrap">
         <div class="timer-track"><div id="nfBar"></div></div>
         <div class="timer-text" id="nfTimer">5.0</div>
       </div>
+      <div class="ctl-dock">
       <div class="nf-actions">
         <button class="btn primary wide" id="nfReveal" type="button">정답 확인</button>
         <button class="btn primary wide hidden" id="nfNext" type="button">다음 문제 →</button>
+      </div>
       </div>
       <div class="answer-area hidden" id="nfAnswer"></div>
       <div class="field inline-time">
@@ -81,22 +86,33 @@ export function mount(container, api) {
   const running = () => { const s = api.getActive(); return !!s && s.status === "running"; };
 
   function persist() { save(s0.id, st); }
+  // 연주 평가: 문제 음을 정답 자리 수만큼 치면 통과(줄·범위 안의 자리, 옥타브 찾기는 찍힌 자리를 뺀 수, 최대 4)
+  //  시간 = 첫 어택 ~ 마지막 맞은 어택, 정확도 = 맞은 음 ÷ 친 음. 마이크로는 어느 줄인지 구분할 수 없어 줄은 판정하지 않음
+  const ev = api.eval;
+  function evalPrompt() {
+    const c = st.current;
+    if (!ev || !c || c.revealed) return;
+    const need = Math.max(1, Math.min(4, F.answerPositions(st.level, c).length));
+    ev.prompt(countTarget(c.name + (c.strings.length ? ` (${c.strings.join("·")}번 현)` : ` (${F.cfgOf(st.level).label})`), c.pc, need));
+  }
 
   function next() {
     if (!running()) return;
     st = F.nextPrompt(st, api.elapsedMs());
     persist();
     drawPrompt();
+    evalPrompt();
   }
 
   function doReveal(timedOut) {
     const r = F.reveal(st, { timedOut });
     if (r.state === st) return;
+    if (ev) ev.end();
     st = r.state;
     persist();
     if (r.completedUnit) {
       api.addUnit(1);
-      api.toast(`12음 1순환 완료 · 이번 세션 ${st.cyclesDone}회`);
+      api.toast(`${F.cycleSize(st.level)}음 1순환 완료 · 이번 세션 ${st.cyclesDone}회`);
     }
     drawPrompt();
   }
@@ -105,7 +121,7 @@ export function mount(container, api) {
     const c = st.current;
     const prog = F.cycleProgress(st);
     $("#nfNo").textContent = "PROMPT " + Math.max(1, st.promptNo);
-    $("#nfProg").textContent = `12음 중 ${prog.done} · 완료 ${st.cyclesDone}회`;
+    $("#nfProg").textContent = `${prog.size}음 중 ${prog.done} · 완료 ${st.cyclesDone}회`;
     container.querySelectorAll("#nfDots i").forEach((d, i) => d.classList.toggle("on", i < prog.done));
     if (!c) {
       $("#nfNote").textContent = "-";
@@ -116,19 +132,22 @@ export function mount(container, api) {
       $("#nfAnswer").classList.add("hidden");
       return;
     }
-    $("#nfCaption").textContent = c.strings.length ? "FIND ON THESE STRINGS" : "FIND THIS NOTE";
+    const cfg = F.cfgOf(st.level);
+    $("#nfCaption").textContent = c.given ? "FIND THE SAME NOTE" : c.strings.length ? "FIND ON THESE STRINGS" : "FIND THIS NOTE";
     $("#nfNote").textContent = c.name;
-    $("#nfSub").textContent = c.strings.length ? c.strings.map(stringLabel).join(" · ") : "ALL STRINGS (0~15F)";
+    $("#nfSub").textContent = c.given ? `${stringLabel(c.given.s)} ${c.given.f}프렛과 같은 음 · 0~15프렛 전체` : c.strings.length ? c.strings.map(stringLabel).join(" · ") + ` · 0~${cfg.maxFret}프렛` : `4줄 전체 · ${cfg.label}`;
+    const gv = $("#nfGiven");
+    gv.classList.toggle("hidden", !c.given);
+    if (c.given) gv.innerHTML = scaleBoardSvg([{ s: c.given.s, f: c.given.f, label: c.name, kind: "active" }], { from: 0, to: 15 });
     $("#nfReveal").classList.toggle("hidden", c.revealed);
     $("#nfNext").classList.toggle("hidden", !c.revealed);
     const ans = $("#nfAnswer");
     if (c.revealed) {
-      const strings = c.strings.length ? c.strings : ALL_STRINGS;
-      const ps = positionsOf(c.pc, strings, 15);
+      const ps = F.answerPositions(st.level, c);
       ans.innerHTML = `
         <div class="answer-title">정답 위치 · ${esc(c.name)}${c.timedOut ? ' <span class="tag">시간 종료</span>' : ""}</div>
-        <div class="fretboard">${fretboardSvg(ps.map(p => ({ ...p, label: c.name })), { maxFret: 15, strings: c.strings })}</div>
-        <div class="answer-note">${ps.map(p => `${stringLabel(p.s)} ${p.f}프렛`).join(" · ")}</div>`;
+        <div class="fretboard">${fretboardSvg(ps.map(p => ({ ...p, label: c.name })), { maxFret: cfg.maxFret <= 5 ? 5 : cfg.maxFret <= 12 ? 12 : 15, strings: c.strings })}</div>
+        <div class="answer-note">${ps.map(p => `${stringLabel(p.s)} ${p.f}프렛`).join(" · ")}${c.given ? ` · 찍힌 자리 ${stringLabel(c.given.s)} ${c.given.f}프렛 제외` : ""}</div>`;
       ans.classList.remove("hidden");
     } else {
       ans.classList.add("hidden");
@@ -161,7 +180,8 @@ export function mount(container, api) {
   };
 
   drawPrompt();
+  evalPrompt();
   tick();
   const timer = setInterval(tick, 100);
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); if (ev) ev.end(); };
 }

@@ -3,9 +3,9 @@
 from PIL import Image, ImageDraw
 import os
 
-BG = (13, 17, 25)
+BG = (20, 20, 23)
 LINE = (149, 162, 181)
-ACCENT = (255, 159, 67)
+ACCENT = (255, 181, 71)
 OUT = os.path.join(os.path.dirname(__file__), "..", "icons")
 
 

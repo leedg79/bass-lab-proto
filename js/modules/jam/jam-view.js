@@ -3,43 +3,55 @@ import { PROGRESSIONS, STYLES, buildBacking } from "../../audio/backing.js";
 import { startBacking, stopBacking, setBackingBpm, setPartLevel, isBackingRunning, PART_NAMES } from "../../audio/backing-player.js";
 import { KEY_LIST, keyName } from "../../theory/scales.js";
 import { getSetting, setSetting } from "../../core/storage.js";
+import { BACKING_GENRES, genreById, genreOfProg, styleFor } from "../../data/backing-genres.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export function renderJam(root, { toast }) {
+  // 장르 → 그 장르 진행 → 그 장르 리듬(v2.12.0)
   let prog = getSetting("jam.prog", "blues12");
   if (!PROGRESSIONS[prog]) prog = "blues12";
-  let key = getSetting("jam.key", 9), style = getSetting("jam.style", PROGRESSIONS[prog].style), bpm = getSetting("jam.bpm", 90);
-  const levels = getSetting("jam.levels", { drums: 0.8, bass: 0, comp: 0.6 });
+  let genre = genreById(getSetting("jam.genre", "")) || genreOfProg(prog);
+  if (!genre.progs.includes(prog)) prog = genre.progs[0];
+  let key = getSetting("jam.key", 9), style = styleFor(genre, PROGRESSIONS[prog].style, getSetting("jam.style", null)), bpm = getSetting("jam.bpm", 90);
+  const levels = getSetting("jam.levels", { drums: 0.7, bass: 0, comp: 0.6 })   // 베이스 앱: 반주 베이스는 기본 끔(내가 침);
   let curBar = -1, loading = false;
   const preview = () => buildBacking({ prog, key, style }, () => 0.5);
 
   root.innerHTML = `
     <div class="panel">
-      <h3 class="panel-title">진행</h3>
-      <div class="seg wide-seg jam-prog" id="jamProg">${Object.entries(PROGRESSIONS).map(([id, p]) => `<button type="button" data-v="${id}" class="${id === prog ? "sel" : ""}">${esc(p.name)}</button>`).join("")}</div>
+      <h3 class="panel-title">장르</h3>
+      <div class="seg wide-seg" id="jamGenre">${BACKING_GENRES.map(g => `<button type="button" data-v="${g.id}" class="${g.id === genre.id ? "sel" : ""}">${esc(g.name)}</button>`).join("")}</div>
+      <h3 class="panel-title" style="margin-top:14px">진행</h3>
+      <div class="seg wide-seg jam-prog" id="jamProg"></div>
       <h3 class="panel-title" style="margin-top:14px">키</h3>
       <div class="root-grid key7" id="jamKey">${KEY_LIST.map(pc => `<button type="button" data-key="${pc}" class="${pc === key ? "sel" : ""}">${esc(keyName(pc, "major"))}</button>`).join("")}</div>
-      <h3 class="panel-title" style="margin-top:14px">스타일</h3>
-      <div class="seg wide-seg" id="jamStyle">${Object.entries(STYLES).map(([id, n]) => `<button type="button" data-v="${id}" class="${id === style ? "sel" : ""}">${esc(n)}</button>`).join("")}</div>
+      <h3 class="panel-title" style="margin-top:14px">리듬</h3>
+      <div class="seg wide-seg" id="jamStyle"></div>
     </div>
     <div class="panel">
       <div class="jam-chart" id="jamChart"></div>
       <div class="beats bf-beats" id="jamBeats">${[0, 1, 2, 3].map(i => `<span class="beat ${i === 0 ? "accent" : ""}"></span>`).join("")}</div>
       <div class="jam-state muted small" id="jamState">정지</div>
+      <div class="ctl-dock">
       <button class="btn primary wide" id="jamPlay" type="button" style="margin-top:10px">재생</button>
       <div class="bf-controls"><div class="bpm-row">
         <button type="button" data-bpm="-5">−5</button><button type="button" data-bpm="-1">−1</button>
         <div class="bpm-val"><b id="jamBpm">${bpm}</b><span>BPM</span></div>
         <button type="button" data-bpm="1">+1</button><button type="button" data-bpm="5">+5</button>
       </div></div>
+      </div>
     </div>
     <div class="panel">
       <h3 class="panel-title">파트 음량</h3>
       ${Object.entries(PART_NAMES).map(([id, n]) => `<div class="field jam-level"><label for="jl-${id}">${n}</label><input id="jl-${id}" data-part="${id}" type="range" min="0" max="1" step="0.05" value="${levels[id] ?? 0.8}"></div>`).join("")}
-      <p class="muted small" style="margin:6px 0 0">베이스는 처음에 0(꺼짐)이라 내가 베이스를 맡음. 따라 들어 보려면 베이스 음량을 올림. 기록하지 않는 연습 도구. 시작 전 4박 준비 클릭. 악기 음원: FluidR3 GM 사운드폰트(Frank Wen), 드럼은 합성음</p>
+      <p class="muted small" style="margin:6px 0 0">반주 베이스는 기본으로 꺼 둠(내가 베이스를 침). 기록하지 않는 연습 도구. 시작 전 4박 준비 클릭. 악기 음원: FluidR3 GM 사운드폰트(Frank Wen), 드럼은 합성음</p>
     </div>`;
   const $ = s => root.querySelector(s);
+  function lists() {
+    $("#jamProg").innerHTML = genre.progs.map(id => `<button type="button" data-v="${id}" class="${id === prog ? "sel" : ""}">${esc(PROGRESSIONS[id].name)}</button>`).join("");
+    $("#jamStyle").innerHTML = genre.styles.map(id => `<button type="button" data-v="${id}" class="${id === style ? "sel" : ""}">${esc(STYLES[id])}</button>`).join("");
+  }
   function chart() {
     const song = preview();
     $("#jamChart").innerHTML = song.bars.map((b, i) => `<div class="jam-bar ${i === curBar ? "now" : ""}"><small>${i + 1}</small><b>${esc(b.name)}</b></div>`).join("");
@@ -64,11 +76,14 @@ export function renderJam(root, { toast }) {
   }
   function stop() { stopBacking(); curBar = -1; chart(); $("#jamPlay").textContent = "재생"; $("#jamState").textContent = "정지"; root.querySelectorAll("#jamBeats .beat").forEach(x => x.classList.remove("on")); }
   root.addEventListener("click", async e => {
+    const gb = e.target.closest("#jamGenre [data-v]");
+    if (gb) { genre = genreById(gb.dataset.v); prog = genre.progs[0]; style = styleFor(genre, PROGRESSIONS[prog].style);
+      setSetting("jam.genre", genre.id); setSetting("jam.prog", prog); setSetting("jam.style", style);
+      root.querySelectorAll("#jamGenre button").forEach(x => x.classList.toggle("sel", x === gb));
+      lists(); curBar = -1; chart(); await restartIfPlaying(); return; }
     const pb = e.target.closest("#jamProg [data-v]");
-    if (pb) { prog = pb.dataset.v; style = PROGRESSIONS[prog].style; setSetting("jam.prog", prog); setSetting("jam.style", style);
-      root.querySelectorAll("#jamProg button").forEach(x => x.classList.toggle("sel", x === pb));
-      root.querySelectorAll("#jamStyle button").forEach(x => x.classList.toggle("sel", x.dataset.v === style));
-      curBar = -1; chart(); await restartIfPlaying(); return; }
+    if (pb) { prog = pb.dataset.v; style = styleFor(genre, PROGRESSIONS[prog].style, style); setSetting("jam.prog", prog); setSetting("jam.style", style);
+      lists(); curBar = -1; chart(); await restartIfPlaying(); return; }
     const kb = e.target.closest("#jamKey [data-key]");
     if (kb) { key = Number(kb.dataset.key); setSetting("jam.key", key); root.querySelectorAll("#jamKey button").forEach(x => x.classList.toggle("sel", x === kb)); chart(); await restartIfPlaying(); return; }
     const sb = e.target.closest("#jamStyle [data-v]");
@@ -81,6 +96,6 @@ export function renderJam(root, { toast }) {
     const r = e.target.closest("[data-part]"); if (!r) return;
     levels[r.dataset.part] = Number(r.value); setSetting("jam.levels", levels); setPartLevel(r.dataset.part, Number(r.value));
   });
-  chart();
+  lists(); chart();
   return () => stopBacking();
 }

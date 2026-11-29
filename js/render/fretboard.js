@@ -15,7 +15,7 @@ export function fretboardSvg(positions = [], { maxFret = 15, strings = [], label
 
   // 강조 현 배경
   if (focus) {
-    for (const s of focus) out += `<rect x="${left}" y="${yOf(s) - sh / 2 + 2}" width="${w - left - right}" height="${sh - 4}" rx="6" fill="#a6f36b" fill-opacity=".07"/>`;
+    for (const s of focus) out += `<rect x="${left}" y="${yOf(s) - sh / 2 + 2}" width="${w - left - right}" height="${sh - 4}" rx="6" fill="#ffb547" fill-opacity=".07"/>`;
   }
   // 포지션 마크
   for (const f of [3, 5, 7, 9, 15]) if (f <= maxFret) out += `<circle cx="${left + (f - 0.5) * fw}" cy="${top + (NUM_STRINGS - 1) / 2 * sh}" r="4" fill="#ffffff" fill-opacity=".09"/>`;
@@ -26,20 +26,20 @@ export function fretboardSvg(positions = [], { maxFret = 15, strings = [], label
   // 프렛
   for (let f = 0; f <= maxFret; f++) {
     const x = left + f * fw;
-    out += `<line x1="${x}" y1="${top - 4}" x2="${x}" y2="${h - bottom + 4}" stroke="${f === 0 ? "#c9d1db" : "#3c485c"}" stroke-width="${f === 0 ? 4 : 1.4}"/>`;
-    if (f > 0 && [1, 3, 5, 7, 9, 12, 15].includes(f)) out += `<text x="${left + (f - 0.5) * fw}" y="${h - 10}" font-size="17" text-anchor="middle" fill="#8f9bad">${f}</text>`;
+    out += `<line x1="${x}" y1="${top - 4}" x2="${x}" y2="${h - bottom + 4}" stroke="${f === 0 ? "#d6d1ca" : "#46464f"}" stroke-width="${f === 0 ? 4 : 1.4}"/>`;
+    if (f > 0 && [1, 3, 5, 7, 9, 12, 15].includes(f)) out += `<text x="${left + (f - 0.5) * fw}" y="${h - 10}" font-size="17" text-anchor="middle" fill="#a29d97">${f}</text>`;
   }
   // 현
   for (let s = 1; s <= NUM_STRINGS; s++) {
     const on = !focus || focus.has(s);
-    out += `<line x1="${left}" y1="${yOf(s)}" x2="${w - right}" y2="${yOf(s)}" stroke="${on ? "#aab5c3" : "#4a5566"}" stroke-width="${1.4 + (s - 1) * 0.6}"/>`;
-    out += `<text x="16" y="${yOf(s) + 6}" font-size="17" text-anchor="middle" fill="${on ? "#dfe5ec" : "#5f6c80"}" font-weight="${on && focus ? 700 : 400}">${s}</text>`;
+    out += `<line x1="${left}" y1="${yOf(s)}" x2="${w - right}" y2="${yOf(s)}" stroke="${on ? "#bdb7b0" : "#55555e"}" stroke-width="${1.4 + (s - 1) * 0.6}"/>`;
+    out += `<text x="16" y="${yOf(s) + 6}" font-size="17" text-anchor="middle" fill="${on ? "#ece7e0" : "#6e6a66"}" font-weight="${on && focus ? 700 : 400}">${s}</text>`;
   }
   // 정답 점
   for (const p of positions) {
     const x = xOf(p.f), y = yOf(p.s);
-    out += `<circle cx="${x}" cy="${y}" r="15" fill="#a6f36b" stroke="#10180a" stroke-width="1.5" data-pos="${p.s}-${p.f}"/>`;
-    if (labels && p.label) out += `<text x="${x}" y="${y + 5}" font-size="13" font-weight="700" text-anchor="middle" fill="#10180a">${esc(p.label)}</text>`;
+    out += `<circle cx="${x}" cy="${y}" r="15" fill="#ffb547" stroke="#1a1200" stroke-width="1.5" data-pos="${p.s}-${p.f}"/>`;
+    if (labels && p.label) out += `<text x="${x}" y="${y + 5}" font-size="13" font-weight="700" text-anchor="middle" fill="#1a1200">${esc(p.label)}</text>`;
   }
   return out + "</svg>";
 }

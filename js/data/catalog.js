@@ -1,4 +1,3 @@
-import { PATTERNS, PATTERN_TOPICS, GROOVES, GROOVE_TOPICS } from "../modules/groove/groove-data.js";
 // 모듈·레벨·과제·완료 단위 정의표
 // 학습 콘텐츠(문제 출제, 지판 표시 등)는 2단계 이후 각 모듈에서 구현함
 // 이 파일은 세션 기록과 학습일지가 사용하는 "목록"만 정의함
@@ -27,8 +26,7 @@ export const UNIT = {
   pattern8: { kind: "mission", size: 1, label: "패턴 1개를 8마디(같이·혼자 치기) = 1회" },
   reading10: { kind: "count", size: 10, label: "10문제 = 1회" },
   tech3: { kind: "mission", size: 3, label: "박자 판정 통과 3회 = 1회" },
-  phrase8: { kind: "mission", size: 1, label: "프레이즈 1개를 8마디(같이·혼자 치기) = 1회" },
-  groove3: { kind: "mission", size: 3, label: "판정 통과(또는 판정 없이 끝까지) 3회 = 1회" }
+  phrase8: { kind: "mission", size: 1, label: "프레이즈 1개를 8마디(같이·혼자 치기) = 1회" }
 };
 
 // 세션 유형
@@ -43,8 +41,7 @@ export const SESSION_TYPES = {
   transcribe: "채보",
   reference: "사전",
   lick: "릭 연습",
-  technique: "테크닉",
-  timing: "박자·리듬"
+  technique: "테크닉"
 };
 
 const CHORD_TASKS = [
@@ -56,7 +53,7 @@ const CHORD_TASKS = [
 
 // Scales: 레벨 = 스케일 종류, 과제 = 숙련 단계(모양 → 근음 위치(무작위·4도·반음) → 시작음 → (모드 전환) → 블록 연결 → 화성 적용)
 // 구체적인 스케일은 학습 주제로 고름
-function scaleTasks({ modes = false, apply = true } = {}) {
+function scaleTasks({ modes = false, chordTones = false } = {}) {
   const w = modes ? "포지션" : "블록";
   return [
     { id: "shape-learning", name: "기본 모양 익히기 · Shape Learning", type: "scale", unit: UNIT.shapeCycle },
@@ -64,7 +61,8 @@ function scaleTasks({ modes = false, apply = true } = {}) {
     { id: "start-note", name: "시작음 바꿔 치기 · Start Note", type: "finding", unit: UNIT.allDegrees },
     ...(modes ? [{ id: "mode-switch", name: "모드 전환 · Mode Switch", type: "scale", unit: UNIT.modeCycle }] : []),
     { id: "neck-transition", name: `${w} 연결 · ${modes ? "Position" : "Block"} Transition`, type: "scale", unit: UNIT.mission },
-    ...(apply ? [{ id: "chord-scale", name: "코드 전환하며 익히기 · Chord-Scale", type: "play", unit: { kind: "mission", size: 1, label: "진행 2바퀴 = 1회" } }] : [])
+    // v2.12.0: 스케일마다 대표 반주 2~3개(장르별 백킹 묶음). S4는 마디 코드의 코드톤
+    { id: "chord-scale", name: chordTones ? "반주와 함께 코드톤 · Chord Tones over Backing" : "반주와 함께 치기 · Play over Backing", type: "play", unit: { kind: "mission", size: 1, label: "진행 2바퀴 = 1회" } }
   ];
 }
 
@@ -98,167 +96,106 @@ const LICK_TASKS = [
   { id: "lick-vary", name: "변형하기 · Variation", type: "finding", unit: { kind: "count", size: 10, label: "10개 = 1회" } }
 ];
 
+// 릭 1개 연습(v2.10.0): 기본 릭 모음·장르·전체 목록에서 릭을 골라 들어감(과제 목록에는 안 보임)
+export const LICK_ONE = { id: "lick-one", name: "릭 연습 · Lick Practice", type: "lick", unit: { kind: "count", size: 1, label: "끝까지 3번 = 1회 (판정 켜면 통과 2번 = 1회)" }, hidden: true };
+// 장르 메뉴(이름만, 기타리스트는 licks/genre-data.js)
+export const LICK_GENRES = [["blues", "블루스"], ["neosoul", "네오소울"], ["rnb", "R&B"], ["pop", "팝"], ["funk", "펑크"], ["rock", "록"], ["metal", "메탈"], ["jazz", "재즈"]];
+
 const MY_LICK_TASKS = [
   { id: "my-edit", name: "릭 입력·편집 · My Lick Editor", type: "reference", unit: UNIT.listOnly, reference: true },
   ...LICK_TASKS
 ];
 
-const PLAY_TASKS = [
-  CHORD_TASKS.find(t => t.id === "play-session"),
+// v2.12.0 Chords 재편: C5 보이싱 선택 / C6 장르별 컴핑 / C7 코드 멜로디
+const DICT_TASK = CHORD_TASKS.find(t => t.id === "chord-dictionary");
+const VOICING_TASKS = [
+  { id: "voicing-switch", name: "보이싱 바꿔 치기 · Voicing Switch", type: "play", unit: { kind: "mission", size: 1, label: "보이싱 묶음 전부 한 바퀴씩 = 1회" } },
+  { id: "position-lock", name: "포지션 고정 미션 · Position Lock", type: "play", unit: { kind: "mission", size: 1, label: "진행 한 바퀴 = 1회" } },
+  { id: "top-note", name: "맨 위 음 이어가기 · Top-Note Line", type: "play", unit: { kind: "mission", size: 1, label: "진행 한 바퀴 = 1회" } },
+  { id: "situation-card", name: "상황 카드 · Situation Cards", type: "play", unit: { kind: "mission", size: 1, label: "카드 5장 = 1회" } },
+  DICT_TASK
+];
+const COMP_TASKS = [
   { id: "genre-comping", name: "장르별 컴핑 · Genre Comping", type: "play", unit: { kind: "mission", size: 1, label: "진행 2바퀴 = 1회" } },
-  { id: "chord-melody", name: "코드 멜로디 · Chord Melody", type: "play", unit: { kind: "mission", size: 1, label: "곡 끝까지 따라 치기 = 1회" } },
-  CHORD_TASKS.find(t => t.id === "chord-dictionary")
+  DICT_TASK
+];
+const MELODY_TASKS = [
+  { id: "chord-melody", name: "코드 멜로디 · Chord Melody", type: "play", unit: { kind: "mission", size: 1, label: "곡 끝까지 따라 치기 = 1회" } }
 ];
 
-// 베이스 앱으로 옮긴 모듈만 보여 줌. 나머지는 단계별로 베이스용으로 바꾼 뒤 추가함
-// 7개 모듈(사용자 결정 2026-11-26): 음 찾기, 박자 유지, 장르별 그루브, 테크닉, 코드톤·스케일, 슬랩, 청음
-// 스케일 레벨은 코드톤·스케일(arps) 안에. 기타 앱의 Chords·Licks·Rhythm·Scales 모듈 정의는 남기지만 메뉴에는 없음
-const READY = { notes: null, rhythm: null, groove: null, technique: null, arps: null, slap: null, ear: ["e1", "e2", "e3"] };
-// Arpeggios(기타 앱의 Chords 자리): 레벨 = 코드 묶음, 과제 = 찾기 → 종류 바꾸기 → 전위·2옥타브 → 진행 위 따라가기
-const ARP_FIND = { id: "arp-find", name: "아르페지오 찾기 · Arpeggio Finder", type: "finding", unit: { kind: "count", size: 12, label: "근음 12개 = 1회" } };
-const ARP_QUALITY = { id: "arp-quality", name: "코드 종류 바꾸기 · Quality Switch", type: "finding", unit: { kind: "cycle", size: 0, label: "고른 종류 1순환 = 1회" } };
-const ARP_DICT = { id: "arp-dict", name: "아르페지오 사전 · Arpeggio Dictionary", type: "reference", unit: UNIT.none, reference: true };
+// ── BASS LAB 모듈(v1.0.0): NOTE · RHYTHM · GROOVE · BASSLINE · SLAP ──
+// 기타 앱에서 온 Chords·Scales·Licks·Technique·Ear Lab 화면 코드는 남겨 두고 메뉴에서만 뺌
+const LINE_UNIT = { kind: "mission", size: 3, label: "끝까지 3번(판정은 통과 3번) = 1회" };
+const lt = (id, name, type = "pattern", unit = LINE_UNIT) => ({ id, name, type, unit });
+const RHYTHM_TASKS = rest => [
+  lt("rhythm-loop", "리듬 반복 · Rhythm Loop"),
+  lt("metronome-challenge", "메트로놈 챌린지 · Metronome Challenge", "technique"),
+  lt("rhythm-reading", "리듬 읽기 · Rhythm Reading", "finding", { kind: "count", size: 10, label: "10문제 = 1회" }),
+  lt("beat-placement", "박 자리 찾기 · Beat Placement", "finding", { kind: "count", size: 10, label: "10문제 = 1회" }),
+  ...(rest ? [lt("rest-sustain", "쉼표·지속음 · Rest & Sustain")] : [])
+];
+const GROOVE_TASKS = [
+  lt("groove-practice", "그루브 연습 · Groove Practice"),
+  lt("groove-variation", "그루브 변형 · Groove Variation"),
+  lt("with-drums", "드럼과 함께 · with Drums")
+];
+const JAM_UNIT = { kind: "mission", size: 4, label: "진행 4바퀴 = 1회" };
+const BUILD = lt("builder", "베이스라인 만들기 · Bassline Builder", "play", JAM_UNIT);
+const JAM = lt("jam", "잼 · Jam", "play", JAM_UNIT);
+const MY_LINES = lt("my-lines", "내 라인 · My Lines");
 
-// 박자 유지·그루브 과제(레벨 = 리듬 묶음, 주제 = 패턴 종류·장르)
-const TIME_SET = { id: "time-set", name: "기본 리듬 세트 · Rhythm Set", type: "timing", unit: UNIT.groove3 };
-const GROOVE_SET = { id: "groove-lock", name: "드럼과 맞추기 · Groove Lock", type: "timing", unit: UNIT.groove3 };
-
-const ALL_MODULES = [
+export const MODULES = [
   {
-    id: "arps",
-    name: "Chord Tones · Scales",
-    sub: "코드톤 · 아르페지오 · 스케일",
-    stage: 3,
+    id: "notes", name: "NOTE", sub: "지판 음 위치 · 포지션 · 옥타브", stage: 1,
     levels: [
-      { id: "a1", name: "A1 Triads", desc: "메이저·마이너·디미니시드·어그먼티드·서스4 트라이어드 아르페지오", tasks: [ARP_FIND, ARP_QUALITY, ARP_DICT] },
-      { id: "a2", name: "A2 7th Chords", desc: "maj7·7·m7·m7♭5·dim7·6·m6·m(maj7) 아르페지오", tasks: [ARP_FIND, ARP_QUALITY, ARP_DICT] },
-      {
-        id: "a3", name: "A3 Inversions · 2 Octaves · 9th", desc: "3음·5음·7음부터 치기, 4번 줄 근음 2옥타브, 9th 아르페지오",
-        tasks: [
-          { id: "arp-inversion", name: "전위로 치기 · Inversions", type: "finding", unit: { kind: "count", size: 12, label: "12문제 = 1회" } },
-          { id: "arp-two-octave", name: "2옥타브 · Two Octaves", type: "finding", unit: { kind: "count", size: 6, label: "근음 6개 = 1회" } },
-          { ...ARP_FIND, name: "9th 아르페지오 찾기 · 9th Arpeggios" }
-        ]
-      },
-      {
-        id: "a4", name: "A4 Apply", desc: "반주 진행 위에서 마디마다 코드톤 따라가기(근음·5음·3음·7음 패턴)",
-        tasks: [
-          { id: "arp-follow", name: "진행 위 코드톤 따라가기 · Chord-Tone Follow", type: "play", unit: { kind: "mission", size: 1, label: "진행 2바퀴 = 1회" } },
-          { ...ARP_DICT }
-        ]
-      },
-      { id: "pb", name: "S1 Pentatonic & Blues", desc: "메이저·마이너 펜타토닉, 블루스 스케일(4현 박스 5개)", tasks: scaleTasks() },
-      { id: "mm", name: "S2 Major & Minor Family", desc: "메이저, 내추럴·하모닉·멜로딕 마이너(1손가락 1프렛 자리)", tasks: scaleTasks() },
-      { id: "md", name: "S3 Modes", desc: "7개 모드, 시작음 기준 줄당 3음 포지션", tasks: scaleTasks({ modes: true }) }
+      { id: "n1", name: "L1 개방현 ~ 5프렛", desc: "4현 개방현부터 5프렛까지 음 위치", tasks: [{ id: "note-finder", name: "음 찾기 · Find Note", type: "finding", unit: UNIT.noteCycle, implemented: true }] },
+      { id: "n2", name: "L2 자연음 전체", desc: "C D E F G A B 7음, 무작위로 정한 줄에서 12프렛까지", tasks: [{ id: "note-finder", name: "무작위 줄 · Random String", type: "finding", unit: { kind: "cycle", size: 7, label: "자연음 7개 1순환 = 1회" }, implemented: true }] },
+      { id: "n3", name: "L3 ♯·♭ 포함 전체", desc: "12음 전체, 4현 모두에서 12프렛까지", tasks: [{ id: "note-finder", name: "포지션 챌린지 · Position Challenge", type: "finding", unit: UNIT.noteCycle, implemented: true }] },
+      { id: "n4", name: "L4 여러 포지션 · 옥타브", desc: "주어진 음의 같은 음 이름을 다른 줄·옥타브에서(15프렛까지)", tasks: [{ id: "note-finder", name: "옥타브 찾기 · Octave Finder", type: "finding", unit: UNIT.noteCycle, implemented: true }] }
     ]
   },
   {
-    id: "notes",
-    name: "Notes",
-    sub: "지판 음 위치 찾기",
-    stage: 2,
+    id: "rhythm", name: "RHYTHM", sub: "박자 유지 · 템포 · 리듬 패턴", stage: 2,
     levels: [
-      {
-        id: "n1", name: "N1 무작위 2현", desc: "지정된 두 줄에서 음 위치 찾기",
-        tasks: [{ id: "note-finder", name: "Note Finder", type: "finding", unit: UNIT.noteCycle, implemented: true }]
-      },
-      {
-        id: "n2", name: "N2 전체 4현", desc: "4현 전체(0~15프렛) 음 위치 찾기",
-        tasks: [{ id: "note-finder", name: "Note Finder", type: "finding", unit: UNIT.noteCycle, implemented: true }]
-      }
+      { id: "r1", name: "L1 온음표 · 2분 · 4분 · 8분", desc: "기본 음표 길이를 클릭에 맞춰 일정하게", tasks: RHYTHM_TASKS(true) },
+      { id: "r2", name: "L2 8분 리듬 · 쉼표 · 지속음", desc: "8분음표 조합, 쉼표에서 소리 끊기, 길게 울리기", tasks: RHYTHM_TASKS(true) },
+      { id: "r3", name: "L3 16분 · 16분 조합", desc: "16분음표, 점8분+16분, 박 쪼개기", tasks: RHYTHM_TASKS(false) },
+      { id: "r4", name: "L4 싱코페이션 · 타이 · 당김음 · 쉼", desc: "박 사이에서 시작하는 음, 붙임줄, 쉬고 들어가기", tasks: RHYTHM_TASKS(true) }
     ]
   },
   {
-    id: "chords",
-    name: "Chords",
-    sub: "코드 형태 · 보이싱 · 진행",
-    stage: 3,
+    id: "groove", name: "GROOVE", sub: "장르별 그루브 · 드럼과 맞추기", stage: 3,
     levels: [
-      { id: "c1", name: "C1 초급", desc: "오픈 코드, 메이저·마이너 트라이어드, 파워 코드", tasks: CHORD_TASKS },
-      { id: "c2", name: "C2 중급", desc: "바레·이동형 코드, 디미니시드·어그먼티드·서스펜디드, 트라이어드 전위, 현 그룹별 트라이어드·트라이어드 매핑, CAGED, 7th 코드", tasks: CHORD_TASKS },
-      { id: "c3", name: "C3 상급", desc: "7th 코드 전위, Shell Voicing, Drop 2·Drop 3, 9th·11th·13th 텐션", tasks: CHORD_TASKS },
-      { id: "c4", name: "C4 고급", desc: "대리 코드, 슬래시 코드, Open·Quartal Voicing", tasks: CHORD_TASKS },
-      { id: "c5", name: "C5 응용", desc: "보이스 리딩(Play Session), 장르별 컴핑, 코드 멜로디", tasks: PLAY_TASKS }
+      { id: "g1", name: "L1 근음 4분음표", desc: "근음 중심 4분음표·2분음표, 단순 반복", tasks: GROOVE_TASKS },
+      { id: "g2", name: "L2 8분 · 근음·5도·옥타브", desc: "8분음표 펌핑, 근음–5음, 옥타브", tasks: GROOVE_TASKS },
+      { id: "g3", name: "L3 펜타토닉 · 연결음 · 접근음", desc: "펜타토닉 음, 6음·♭7 연결, 반음 접근", tasks: GROOVE_TASKS },
+      { id: "g4", name: "L4 장르 그루브 · 싱코페이션 · 필인", desc: "펑크·R&B·레게·디스코·블루스 그루브, 16분 싱코페이션, 기본 필인", tasks: GROOVE_TASKS },
+      { id: "gt", name: "기법 · 고스트 · 뮤팅 · 핑거/피크", desc: "고스트 노트, 소리 끊기(뮤팅), 두 손가락 교대·레이킹·피크", tasks: [lt("ghost-note", "고스트 노트 · Ghost Note"), lt("muting", "뮤팅 · Muting"), lt("finger-pick", "핑거·피크 · Finger/Pick")] },
+      { id: "mine", name: "내 라인", desc: "직접 넣은(또는 악보로 받은) 그루브 라인", tasks: [MY_LINES] }
     ]
   },
   {
-    id: "rhythm",
-    name: "Time",
-    sub: "박자 유지 · 4·8·16비트·셔플 기본 리듬",
-    stage: 4,
+    id: "bassline", name: "BASSLINE", sub: "코드 진행 위 근음 · 코드톤 · 워킹", stage: 4,
     levels: [
-      { id: "b4", name: "4비트", desc: "4분·2분·온음표, 음 옮기기, 1·3박만·2·4박만 — 입문·초보", tasks: [TIME_SET] },
-      { id: "b8", name: "8비트", desc: "8분 펌핑, 점4분·3+3+2, 뒷박·찰스턴·앞당김, 끊어 치기 — 초보·초급", tasks: [TIME_SET] },
-      { id: "b16", name: "16비트", desc: "16분 연속·갤럽, 점8분, 16분 싱코페이션, 고스트 노트 — 초급~고급", tasks: [TIME_SET] },
-      { id: "bsh", name: "셔플·셋잇단", desc: "셔플 8분·부기, 셋잇단, 셔플을 셋잇단으로 보기 — 초보~중급", tasks: [TIME_SET] },
-      { id: "bmix", name: "혼합", desc: "박 쪼개기 바꾸기(4분 → 8분 → 셋잇단 → 16분), 당겨 치기·붙임줄 — 중급·고급", tasks: [TIME_SET] }
+      { id: "bl1", name: "L1 한 코드 근음", desc: "한 코드 위에서 근음을 4분·2분·8분으로", tasks: [lt("chord-root", "코드 근음 · Chord Root"), JAM] },
+      { id: "bl2", name: "L2 2~4코드 진행 근음", desc: "I–IV, I–V, I–IV–V–I, I–V–vi–IV 등에서 코드가 바뀔 때 근음", tasks: [lt("progression", "진행 근음 · Progression"), BUILD, JAM] },
+      { id: "bl3", name: "L3 근음 · 5도 · 옥타브", desc: "근음–5음, 근음–옥타브, 근음–5음–옥타브 라인", tasks: [lt("root-fifth", "근음과 5음 · Root & Fifth"), lt("octave-line", "옥타브 라인 · Octave Line"), BUILD, JAM] },
+      { id: "bl4", name: "L4 코드톤 · 접근음", desc: "R–3–5–7 코드톤, 다음 코드로 반음 접근", tasks: [lt("chord-tones", "코드톤 · Chord Tones"), lt("approach", "접근음 · Approach Notes"), BUILD, JAM] },
+      { id: "walk", name: "워킹 베이스 코스", desc: "2-feel → 코드톤 → 스케일 → 크로매틱 접근 → 12마디 블루스 → ii–V–I → 리듬 변형", tasks: [lt("walking", "워킹 베이스 · Walking Bass")] },
+      { id: "mine", name: "내 라인", desc: "직접 넣은(또는 악보로 받은) 베이스라인, Builder로 만든 라인", tasks: [MY_LINES] }
     ]
   },
   {
-    id: "groove",
-    name: "Groove",
-    sub: "장르별 그루브 · 드럼 킥에 붙이기",
-    stage: 4,
+    id: "slap", name: "SLAP", sub: "엄지 · 팝 · 고스트 · 펑크 슬랩", stage: 5,
     levels: [
-      { id: "g1", name: "록·팝·디스코", desc: "록 8비트 킥, 팝 근음–5음, 디스코 옥타브", tasks: [GROOVE_SET] },
-      { id: "g2", name: "모타운·힙합·R&B·펑크", desc: "모타운 당김, 붐뱁, R&B 하프타임, 펑크 16분 킥·고스트", tasks: [GROOVE_SET] },
-      { id: "g3", name: "레게·라틴", desc: "원 드롭, 스테퍼, 보사노바, 툼바오", tasks: [GROOVE_SET] },
-      { id: "g4", name: "블루스·셔플", desc: "셔플 부기, 근음–5음–6음, 셔플 앞당김", tasks: [GROOVE_SET] }
-    ]
-  },
-  {
-    id: "scales",
-    name: "Scales",
-    sub: "펜타 · 메이저/마이너 · 모드 · 코드톤",
-    stage: 4,
-    levels: [
-      { id: "pb", name: "S1 Pentatonic & Blues", desc: "메이저·마이너 펜타토닉, 블루스 스케일", tasks: scaleTasks() },
-      { id: "mm", name: "S2 Major & Minor Family", desc: "메이저, 내추럴·하모닉·멜로딕 마이너", tasks: scaleTasks() },
-      { id: "md", name: "S3 Modes", desc: "7개 모드, 시작음 기준 7개 포지션", tasks: scaleTasks({ modes: true }) },
-      { id: "ct", name: "S4 Chord Tones", desc: "코드톤(아르페지오)과 스케일의 관계", tasks: scaleTasks({ apply: false }) }
-    ]
-  },
-  {
-    id: "licks",
-    name: "Licks",
-    sub: "펜타 · 메이저/마이너 · 모드 · 진행 · 코드톤 · 블루스",
-    stage: 5,
-    levels: LICK_LEVELS.map(l => ({ id: l.id, name: l.name, desc: l.desc, tasks: l.id === "l7" ? MY_LICK_TASKS : LICK_TASKS }))
-  },
-  { id: "technique", name: "Technique", sub: "속도 · 손가락 운지 · 피킹 강도", stage: 6, soon: "준비 중", levels: [] },
-  { id: "slap", name: "Slap", sub: "엄지 · 팝 · 고스트 · 더블 썸", stage: 7, soon: "준비 중", levels: [] },
-  {
-    id: "ear",
-    name: "Ear Lab",
-    sub: "음 이름 · 음정 · 채보",
-    stage: 7,
-    levels: [
-      {
-        id: "e1", name: "E1 음 이름 찾기", desc: "단일 음, 샤프·플랫, 음역별 구분, 악기 음색",
-        tasks: [{ id: "note-name", name: "음 이름 청음", type: "ear", unit: UNIT.ear24 }]
-      },
-      {
-        id: "e2", name: "E2 음정 찾기", desc: "순차·동시, 상행·하행, 2~7도, 옥타브·복합 음정",
-        tasks: [{ id: "interval", name: "음정 청음", type: "ear", unit: UNIT.ear24 }]
-      },
-      {
-        id: "e3", name: "E3 여러 음 청음·채보", desc: "선율(음높이·순서·리듬), 화성(자리바꿈·맨 위 음), 코드 종류·텐션·진행",
-        tasks: [
-          { id: "melodic", name: "선율 채보", type: "transcribe", unit: UNIT.ear10 },
-          { id: "harmonic", name: "화성 청음", type: "ear", unit: UNIT.ear10 },
-          { id: "chord-ear", name: "코드 청음", type: "ear", unit: UNIT.ear10 }
-        ]
-      },
-      {
-        id: "e4", name: "E4 프레이즈·릭 채보", desc: "앞 4음부터 전체까지 길이 확장, Blues·Rock·Funk·Jazz 릭을 지판에 채보",
-        tasks: [{ id: "phrase-transcribe", name: "프레이즈 채보", type: "transcribe", unit: UNIT.ear5 }]
-      }
+      { id: "s1", name: "L1 엄지(Thumb)", desc: "엄지로 4·3번 줄 치기, 4분·8분", tasks: [lt("slap-drill", "슬랩 연습 · Slap Drill", "technique")] },
+      { id: "s2", name: "L2 엄지 + 팝 옥타브", desc: "엄지 근음, 검지·중지 팝 옥타브", tasks: [lt("slap-drill", "슬랩 연습 · Slap Drill", "technique")] },
+      { id: "s3", name: "L3 고스트 · 해머 · 풀", desc: "왼손 뮤트 고스트, 해머온·풀오프 섞기", tasks: [lt("slap-drill", "슬랩 연습 · Slap Drill", "technique")] },
+      { id: "s4", name: "L4 펑크 · 디스코 슬랩 그루브", desc: "16분 펑크 슬랩, 디스코 옥타브 슬랩", tasks: [lt("slap-drill", "슬랩 연습 · Slap Drill", "technique")] },
+      { id: "mine", name: "내 라인", desc: "직접 넣은(또는 악보로 받은) 슬랩 라인", tasks: [MY_LINES] }
     ]
   }
 ];
-
-const ORDER = ["notes", "rhythm", "groove", "technique", "arps", "slap", "ear"];
-export const MODULES = ALL_MODULES.filter(m => m.id in READY).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map(m => (READY[m.id] ? { ...m, levels: m.levels.filter(l => READY[m.id].includes(l.id)) } : m));
 
 export function findModule(moduleId) {
   return MODULES.find(m => m.id === moduleId) || null;
@@ -293,67 +230,34 @@ export function taskName(moduleId, levelId, taskId) {
   if (t) return t.name;
   if (moduleId === "scales" && LEGACY_SCALE_TASKS[taskId]) return `${LEGACY_SCALE_TASKS[taskId]} (이전 구성)`;
   if (moduleId === "rhythm" && LEGACY_RHYTHM.tasks[taskId]) return LEGACY_RHYTHM.tasks[taskId];
-  if (moduleId === "scales") { for (const lv of findModule("scales").levels) { const x = lv.tasks.find(t => t.id === taskId); if (x) return x.name; } }
+  if (moduleId === "chords" && taskId === "play-session" && levelId === "c5") return "Play Session (이전 C5 · 보이스 리딩)";
+  if ((moduleId === "scales" || moduleId === "chords") && findModule(moduleId)) { for (const lv of findModule(moduleId).levels) { const x = lv.tasks.find(t => t.id === taskId); if (x) return x.name; } }
   return taskId;
 }
 
 export const MODULE_ORDER = MODULES.map(m => m.id);
 
 // ── 학습 주제 (세션 시작 전 선택, 1개 이상 복수 선택 가능) ──
-// 레벨 공통 주제. 과제별로 다른 경우는 TASK_TOPICS가 우선함
+import { PATTERNS as RHYTHM_ROWS, PATTERN_TOPICS } from "../modules/groove/groove-data.js";
+import { LINES, LINE_TOPICS, GENRE_NAMES, PROGS, LEVEL_PROGS } from "./lines.js";
 const tp = list => list.map(([id, name]) => ({ id, name }));
-
-const MODE_LIST = [["ionian", "Ionian"], ["dorian", "Dorian"], ["phrygian", "Phrygian"], ["lydian", "Lydian"], ["mixolydian", "Mixolydian"], ["aeolian", "Aeolian"], ["locrian", "Locrian"]];
-
-const ARP_TRIADS = [["maj", "메이저"], ["min", "마이너"], ["dim", "디미니시드"], ["aug", "어그먼티드"], ["sus4", "서스4"]];
-const ARP_SEVENTHS = [["maj7", "maj7"], ["dom7", "7(도미넌트)"], ["m7", "m7"], ["m7b5", "m7♭5"], ["dim7", "dim7"], ["6", "6"], ["m6", "m6"], ["mmaj7", "m(maj7)"]];
-const ARP_CORE = [["maj", "메이저"], ["min", "마이너"], ["maj7", "maj7"], ["dom7", "7(도미넌트)"], ["m7", "m7"], ["m7b5", "m7♭5"]];
-const FOLLOW_PROGS = [["blues12", "12마디 블루스"], ["minor-blues", "마이너 블루스"], ["pop", "팝 I–V–vi–IV"], ["rock", "록 I–♭VII–IV–I"], ["major251", "메이저 ii–V–I"], ["minor251", "마이너 ii–V–i"], ["1625", "I–vi–ii–V"], ["dorian-vamp", "도리안 뱀프"], ["mixo-vamp", "믹솔리디안 뱀프"]];
+const uniq = a => [...new Set(a)];
+const rhythmTopics = (lvl, only = null) => tp(uniq(RHYTHM_ROWS.filter(r => r[1] === lvl).map(r => r[2])).filter(t => !only || only.includes(t)).map(t => [t, PATTERN_TOPICS[t]]));
+const lineTopics = (mod, lvl, names) => tp(uniq(LINES.filter(r => r[1] === mod && r[2] === lvl).map(r => r[3])).map(t => [t, names[t] || t]));
+const progTopics = lvl => tp(LEVEL_PROGS[lvl].map(id => [id, PROGS.find(p => p[0] === id)[1]]));
 
 const LEVEL_TOPICS = {
-  ...Object.fromEntries(["b4", "b8", "b16", "bsh", "bmix"].map(l => [`rhythm/${l}`, tp([...new Set(PATTERNS.filter(p => p[1] === l).map(p => p[2]))].map(t => [t, PATTERN_TOPICS[t]]))])),
-  ...Object.fromEntries(["g1", "g2", "g3", "g4"].map(l => [`groove/${l}`, tp([...new Set(GROOVES.filter(p => p[1] === l).map(p => p[2]))].map(t => [t, GROOVE_TOPICS[t]]))])),
-  "arps/a1": tp(ARP_TRIADS),
-  "arps/a2": tp(ARP_SEVENTHS),
-  "technique/t1": tp([["chromatic", "크로매틱"], ["spider", "스파이더"], ["independence", "손가락 독립"], ["stretch", "넓혀 짚기"], ["shift", "자리 옮기기"]]),
-  "technique/t2": tp([["half-bend", "반음 벤딩"], ["whole-bend", "온음 벤딩"], ["release", "벤딩 섞기"], ["vibrato", "비브라토"]]),
-  "technique/t3": tp([["alternate", "얼터네이트"], ["crossing", "줄 넘기"], ["skipping", "스트링 스킵"], ["economy", "이코노미"], ["tremolo", "트레몰로"], ["chord-tone", "코드톤 피킹"], ["scale", "스케일 피킹"]]),
-  "technique/t4": tp([["palm-mute", "팜뮤트"], ["staccato", "스타카토"], ["legato", "레가토(해머·풀)"], ["slide", "슬라이드"]]),
-  "technique/t5": tp([["etude", "응용 연습곡"]]),
-  "chords/c1": tp([["open", "오픈 코드"], ["triad", "메이저·마이너 트라이어드"], ["power", "파워 코드"]]),
-  "chords/c2": tp([["barre", "바레·이동형 코드"], ["dim-aug-sus", "디미니시드·어그먼티드·서스펜디드"], ["triad-inversion", "트라이어드 전위"], ["string-set-triad", "현 그룹별 트라이어드"], ["caged", "CAGED"], ["seventh", "7th 코드"]]),
-  "chords/c3": tp([["seventh-inversion", "7th 코드 전위"], ["shell", "Shell Voicing"], ["drop2", "Drop 2"], ["drop3", "Drop 3"], ["tension", "텐션(9·11·13)"]]),
-  "chords/c4": tp([["substitute", "대리 코드"], ["slash", "슬래시 코드"], ["open-voicing", "Open Voicing"], ["quartal", "Quartal Voicing"]]),
-  "chords/c5": tp([["voice-leading", "보이스 리딩"]]),
-  ...Object.fromEntries(LICK_LEVELS.map(l => [`licks/${l.id}`, tp(l.subs)])),
-  "scales/pb": tp([["minor-penta", "마이너 펜타토닉"], ["major-penta", "메이저 펜타토닉"], ["blues", "블루스 스케일"]]),
-  "scales/mm": tp([["major", "메이저"], ["natural-minor", "내추럴 마이너"], ["harmonic-minor", "하모닉 마이너"], ["melodic-minor", "멜로딕 마이너"]]),
-  "scales/md": tp(MODE_LIST),
-  "scales/ct": tp([["maj", "메이저 코드톤"], ["min", "마이너 코드톤"], ["maj7", "maj7 코드톤"], ["dom7", "7 코드톤"], ["m7", "m7 코드톤"], ["m7b5", "m7♭5 코드톤"]]),
-  "ear/e2": tp([["2-3", "2·3도"], ["4-5", "4·5도"], ["6-7", "6·7도"], ["octave-compound", "옥타브·복합 음정"]]),
-  "ear/e4": tp([["blues", "Blues"], ["rock", "Rock"], ["funk", "Funk"], ["jazz", "Jazz"]])
+  ...Object.fromEntries(["r1", "r2", "r3", "r4"].map(l => [`rhythm/${l}`, rhythmTopics(l)])),
+  ...Object.fromEntries(["g1", "g2", "g3", "g4"].map(l => [`groove/${l}`, lineTopics("groove", l, GENRE_NAMES)])),
+  ...Object.fromEntries(["s1", "s2", "s3", "s4"].map(l => [`slap/${l}`, lineTopics("slap", l, LINE_TOPICS.slap)])),
+  ...Object.fromEntries(["bl1", "bl2", "bl3", "bl4"].map(l => [`bassline/${l}`, progTopics(l)])),
+  "bassline/walk": tp(Object.entries(LINE_TOPICS.walk))
 };
-
 const TASK_TOPICS = {
-  "arps/a1/arp-dict": [],
-  "arps/a2/arp-dict": [],
-  "arps/a3/arp-inversion": tp(ARP_CORE),
-  "arps/a3/arp-two-octave": tp(ARP_CORE),
-  "arps/a3/arp-find": tp([["maj9", "maj9"], ["dom9", "9(도미넌트)"], ["m9", "m9"]]),
-  "arps/a4/arp-follow": tp(FOLLOW_PROGS),
-  "scales/pb/chord-scale": tp([["blues-minor", "12마디 블루스 · 마이너 펜타 유지"], ["blues-chord", "12마디 블루스 · 코드마다 메이저 펜타"], ["minor-blues", "마이너 블루스"], ["pop-major", "팝 I–V–vi–IV"]]),
-  "scales/mm/chord-scale": tp([["major251", "메이저 ii–V–I"], ["1625", "I–vi–ii–V"], ["minor251", "마이너 ii–V–i(내추럴↔하모닉)"], ["minor-blues-nm", "마이너 블루스"]]),
-  "scales/md/chord-scale": tp([["251-modes", "ii–V–I 모드 전환"], ["1625-modes", "I–vi–ii–V 모드 전환"], ["dorian-vamp", "도리안 뱀프"], ["mixo-vamp", "믹솔리디안 뱀프"]]),
-  "chords/c5/genre-comping": tp([["blues-shuffle", "블루스 셔플"], ["rock-8", "록 8비트"], ["funk-16", "펑크 16비트"], ["jazz-charleston", "재즈 스윙(찰스턴)"], ["jazz-4", "재즈 포 투 더 바"], ["bossa", "보사노바"], ["reggae", "레게 스캥크"], ["pop-strum", "팝 스트럼"]]),
-  "chords/c5/chord-melody": tp([["ode-to-joy", "환희의 송가"], ["twinkle", "반짝반짝 작은 별"], ["jingle-bells", "징글벨 후렴"], ["frere-jacques", "프레르 자크"]]),
-  "ear/e3/chord-ear": tp([["triads", "트라이어드 5종"], ["sevenths", "7th 5종"], ["tensions", "텐션"], ["progressions", "코드 진행"]]),
-  "ear/e3/melodic": [],
-  "ear/e3/harmonic": []
+  ...Object.fromEntries(["r1", "r2", "r4"].map(l => [`rhythm/${l}/rest-sustain`, rhythmTopics(l, ["rest", "sustain", "tie"])])),
+  ...Object.fromEntries(["bl1", "bl2", "bl3", "bl4"].flatMap(l => [[`bassline/${l}/jam`, []], [`bassline/${l}/builder`, []]])),
+  "groove/gt/ghost-note": [], "groove/gt/muting": [], "groove/gt/finger-pick": tp([["finger", "핑거"], ["pick", "피크"]])
 };
-
-// 스케일 레벨은 코드톤·스케일 모듈(arps) 안으로 옮김: 같은 주제 목록을 arps/... 이름으로도
-for (const [k, v] of Object.entries(LEVEL_TOPICS)) if (k.startsWith("scales/")) LEVEL_TOPICS["arps/" + k.slice(7)] = v;
-for (const [k, v] of Object.entries(TASK_TOPICS)) if (k.startsWith("scales/")) TASK_TOPICS["arps/" + k.slice(7)] = v;
 
 // 과제의 선택 가능한 학습 주제 (없으면 빈 배열 → 주제 선택 없이 시작)
 export function topicsFor(moduleId, levelId, taskId) {

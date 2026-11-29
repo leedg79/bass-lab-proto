@@ -2,7 +2,6 @@
 // 블록 1에서 시작해 중간 줄에서 슬라이드로 다음 블록으로 넘어감(블록 3개면 두 번). 바꾸는 줄은 경로마다 무작위
 // 지판 위치 순서로 모든 경로(1→2, 2→3 …)를 마치면 완료 1회
 
-import { stringLabel } from "../../theory/notes.js";
 import * as BC from "./block-core.js";
 import { scaleTitle, SCALES } from "../../theory/scales.js";
 import { scaleBoardSvg } from "../../render/scaleboard.js";
@@ -27,7 +26,7 @@ export function settingsHtml() {
       <label for="sbtBpm">BPM <b id="sbtBpmOut">${bpm}</b></label>
       <input id="sbtBpm" type="range" min="${BC.BPM_MIN}" max="${BC.BPM_MAX}" step="1" value="${bpm}">
     </div>
-    <p class="muted small" style="margin:4px 0 0">블록 1에서 시작해 중간 줄에서 슬라이드로 다음 블록으로 넘어가며 스케일을 같은 음 반복 없이 연속 연주(블록 3개면 두 번 넘어감, 코드톤은 블록 2개까지). 넘어가는 줄은 경로마다 달라짐. 지판 아래쪽 경로부터 차례로, 모든 경로를 마치면 완료 1회</p>`;
+    <p class="muted small" style="margin:4px 0 0">블록 1에서 시작해 중간 줄에서 슬라이드로 다음 블록으로 넘어가며 스케일을 같은 음 반복 없이 연속 연주(블록 3개면 두 번 넘어감). 넘어가는 줄은 경로마다 달라짐. 지판 아래쪽 경로부터 차례로, 모든 경로를 마치면 완료 1회</p>`;
 }
 export function bindSettings(root) {
   ["sbtKey", "sbtCount", "sbtDir", "sbtPer"].forEach(id => bindPicker(root, id));
@@ -68,12 +67,14 @@ export function mount(container, api) {
       <div class="sb-state"><span class="state-label" id="sbtCap">READY</span><span class="muted small" id="sbtInfo"></span></div>
       <div class="fretboard sb-board" id="sbtBoard"></div>
       <div class="beats bf-beats" id="sbtBeats">${[0, 1, 2, 3].map(i => `<span class="beat ${i === 0 ? "accent" : ""}"></span>`).join("")}</div>
+      <div class="ctl-dock">
       <div class="nf-actions" style="margin-top:12px"><button class="btn primary wide" id="sbtPlay" type="button" data-autostart>연주 시작</button></div>
       <div class="bf-controls"><div class="bpm-row">
         <button type="button" data-bpm="-5">−5</button><button type="button" data-bpm="-1">−1</button>
         <div class="bpm-val"><b id="sbtBpmVal">${st.bpm}</b><span>BPM</span></div>
         <button type="button" data-bpm="1">+1</button><button type="button" data-bpm="5">+5</button>
       </div></div>
+      </div>
       <p class="muted small nf-foot">파란 선 = 연주 경로, 주황 선 = 슬라이드로 다음 블록 넘어가기, 노랑 = 지금 칠 음, 초록 = 근음, 흐린 원 = 연결 블록의 나머지 음. 경로 칩을 누르면 그 경로부터 연습</p>
     </div>`;
   const $ = s => container.querySelector(s);
@@ -112,7 +113,7 @@ export function mount(container, api) {
     const shapeWord = { up: "상행", down: "하행", updown: "왕복" }[shape];
     const sl = run.notes.filter(n => n.slide).map(n => `${n.s}번`);
     $("#sbtInfo").textContent = act
-      ? `${stringLabel(act.s)} ${act.f}프렛 · ${act.label}${act.slide ? " · 슬라이드" : ""} · ${activeIdx + 1}/${run.notes.length}음`
+      ? `${act.s}번 현 ${act.f}프렛 · ${act.label}${act.slide ? " · 슬라이드" : ""} · ${activeIdx + 1}/${run.notes.length}음`
       : `${word} ${run.label} · ${shapeWord} · ${sl.join("·")} 줄에서 슬라이드 · ${run.notes.length}음`;
   }
   function drawCap(inBar) {

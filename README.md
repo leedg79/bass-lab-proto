@@ -1,6 +1,27 @@
-# BASS LAB — 7개 모듈·단계별 보기(v0.5.0)
+# BASS LAB — NOTE · RHYTHM · GROOVE · BASSLINE · SLAP (v1.0.0)
 
-베이스 학습·연습 관리 PWA임. 기타 앱 FRET LAB(leedg79/proto v2.6.0)의 구조(모듈 → 레벨 → 과제, 세션 규칙, 학습일지, 백업, 백킹 트랙)를 그대로 가져와 4현 베이스용으로 바꾸는 중임
+베이스 학습·연습 관리 PWA임. 기타 앱 FRET LAB v2.12.1을 바탕으로 다시 만든 4현 베이스 앱(E–A–D–G)임. 세션 규칙(시작·일시정지·종료, 완료 단위), 학습일지, 연습 시간 그래프, 백업, 연주 평가(마이크)는 기타 앱과 같은 방식
+
+- 사이트: https://leedg79.github.io/bass-lab-proto/
+- 색: 앰프 블랙 #141417 + 앰버 #ffb547(모듈 색: NOTE 하늘 · RHYTHM 빨강 · GROOVE 보라 · BASSLINE 민트 · SLAP 분홍)
+
+## v1.0.0 (구조 개편)
+
+- 모듈 5개
+  - NOTE: L1 개방현~5프렛(Find Note) / L2 자연음 전체·무작위 줄(Random String) / L3 ♯·♭ 포함 전체(Position Challenge) / L4 여러 포지션·옥타브(Octave Finder)
+  - RHYTHM: L1 온음표·2분·4분·8분 / L2 8분 리듬·쉼표·지속음 / L3 16분·16분 조합 / L4 싱코페이션·타이·당김음·쉼. 과제 Rhythm Loop · Metronome Challenge · Rhythm Reading · Beat Placement · Rest & Sustain
+  - GROOVE: L1 근음 4분 / L2 8분·근음·5도·옥타브 / L3 펜타토닉·연결음·접근음 / L4 장르 그루브·싱코페이션·필인. 장르 록·팝 록, 블루스, 펑크, 디스코, 레게, 팝·발라드, R&B. 과제 Practice · Variation(단순하게·접근음·옥타브·앞당기기) · with Drums, 기법 레벨 Ghost Note · Muting · Finger/Pick
+  - BASSLINE: L1 한 코드 근음(Chord Root) / L2 2~4코드 진행 근음(Progression) / L3 근음·5도·옥타브(Root & Fifth, Octave Line) / L4 코드톤·접근음(Chord Tones, Approach Notes) + Bassline Builder(마디마다 4박 음 고르기) · Jam(반주 위 코드톤 표시)
+  - 워킹 베이스 코스 7단계: 2-feel → 4분 코드톤 → 스케일로 걷기 → 크로매틱 접근음 → 12마디 블루스 → ii–V–I → 리듬 변형(스킵·고스트·셋잇단)
+  - SLAP: L1 엄지 / L2 엄지 + 팝 옥타브 / L3 고스트·해머·풀 / L4 펑크·디스코 슬랩 그루브(더블 썸·태핑 제외)
+- 홈: 모듈 보기 / 레벨 보기(L1~L4 + 워킹 탭, 각 모듈에서 그 레벨 과제를 모음). 연습 시간 그래프에 모듈 5개 색 칩
+- 공용 연습 화면: 같이 치기(시범 베이스) / 혼자 치기 / 판정(템포 사다리). 클릭 방식(매 박·2·4박·1박·2마디에 한 번·무음 구간), 반주 장르 드럼 + 코드(건반·기타), 키 12개로 옮기기, 준비 4박, 반복, BPM 조절
+- 판정은 기타 앱과 같은 기조: 박자는 마이크 어택 시점 비교(템포 사다리, 실제 템포·구간별 쏠림 분석), 연주 평가를 켜면 라인은 음 높이+박자, 리듬·슬랩은 박자를 마디마다 기록
+- 라인: 기본 라인 111개(GROOVE·워킹·SLAP·기법)를 Claude가 작성. 코드 근음 기준 도수로 적어서 키를 바꾸면 운지가 다시 계산됨(왼손 4프렛 한 자리, 엄지는 낮은 줄·팝은 높은 줄 우선)
+- 내 라인 슬롯: GROOVE·BASSLINE·SLAP에 "내 라인" 레벨(앱 안에서 도수 라인·TAB 넣기, 이 기기에 저장). 악보·라인을 주면 js/data/user-lines.js(지금은 비어 있음)에 옮겨 배포
+- 백킹 트랙: 디스코·레게 장르 추가, 반주 베이스 기본 끔
+- 메뉴에서 뺀 것(코드는 남김): 기타 앱의 Chords·Scales·Licks·Technique·Ear Lab, 이전 버전의 아르페지오 사전
+- 테스트: npm test (bass·core·courses·notes·eval·audio)
 
 ## v0.5.0 (7개 모듈 · 모듈별/단계별 보기)
 

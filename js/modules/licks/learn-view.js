@@ -7,6 +7,8 @@ import { getSetting, setSetting } from "../../core/storage.js";
 import { segHtml, bindPicker, readSel, makeStore } from "../scales/common.js";
 import { KEY_LIST } from "../../theory/scales.js";
 import * as Metro from "../../audio/metronome.js";
+import { lickSeq } from "../../eval/targets.js";
+import { realize } from "./lick-core.js";
 
 const store = makeStore("basslab:lk1");
 export const clearFinder = () => store.clear();
@@ -45,6 +47,7 @@ export function mount(container, api) {
     <div class="nf lk">
       <div class="nf-meta"><span id="lkNo"></span><span id="lkProg"></span></div>
       <div id="lkCard"></div>
+      <div class="ctl-dock">
       <div class="nf-actions lk-nav">
         <button class="btn" id="lkPrev" type="button">← 이전</button>
         <button class="btn primary" id="lkNext" type="button">다음 릭 →</button>
@@ -55,6 +58,7 @@ export function mount(container, api) {
         <button type="button" data-bpm="5">+5</button>
         <button type="button" class="btn small" id="lkMetro">메트로놈 켜기</button>
       </div></div>
+      </div>
       <p class="muted small nf-foot">듣기는 아래 BPM으로 재생. TAB 위 숫자 = 프렛, 초록 화살표 = 벤딩, 보라 호 = 해머온·풀오프, 주황 선 = 슬라이드, ∿ = 비브라토, 주황 숫자 = 경과음</p>
     </div>`;
   const $ = s => container.querySelector(s);
@@ -67,6 +71,8 @@ export function mount(container, api) {
     $("#lkCard").innerHTML = lickCardHtml(l, { key: st.keys[id] ?? l.key });
     paintScores($("#lkCard"), x => LICKS.find(y => y.id === x));
     $("#lkPrev").disabled = st.idx === 0;
+    // 연주 평가: 화면의 릭을 TAB 순서대로 쳤는지(다 치면 같은 릭으로 다시 평가 시작)
+    if (api.eval) { const r = realize(l, st.keys[id] ?? l.key); api.eval.prompt({ ...lickSeq(`${l.id}${l.name ? " " + l.name : ""}`, r.events), repeat: true }); }
   }
   $("#lkNext").onclick = () => {
     const s = api.getActive(); if (!s || s.status !== "running") { api.toast("세션을 재개한 뒤 넘길 수 있음"); return; }
@@ -96,5 +102,5 @@ export function mount(container, api) {
   });
   const watch = setInterval(() => { const s = api.getActive(); if (metro && (!s || s.status !== "running")) { Metro.stopMetronome(); metro = false; $("#lkMetro").textContent = "메트로놈 켜기"; } }, 300);
   draw();
-  return () => { clearInterval(watch); unplay(); if (metro) Metro.stopMetronome(); };
+  return () => { clearInterval(watch); unplay(); if (metro) Metro.stopMetronome(); if (api.eval) api.eval.end(); };
 }

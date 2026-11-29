@@ -1,73 +1,79 @@
-// 단계별 연습 코스: 입문 · 초보 · 초급 · 중급 · 고급
-// 콘텐츠는 모듈에 한 번만 있고, 코스는 각 모듈에서 그 단계에 맞는 과제·주제·설정을 모아 보여 줌
-// 항목: { mod, lvl, task, topics, set: { 설정 키: 값 }, title, note }
-// - 누르면 주제·설정을 채운 채 그 과제 화면으로 감. 기록은 원래 모듈 과제로 쌓임
-// - mod가 준비 중인 모듈이면 "준비 중"으로만 표시
+// 레벨별 코스: L1 ~ L4 + 워킹 베이스
+// 항목 = 기존 과제로 가는 바로가기 + 미리 고른 학습 주제·설정(그 세션에만 적용)
+// 기록은 원래 모듈·레벨·과제 기준으로 쌓임
+// pending: 아직 콘텐츠가 없는 자리(메뉴만 두고 "준비 중")
 
 export const STEPS = [
-  { id: 1, name: "입문", goal: "지판 음 이름과 4분음표 박자. 클릭에 맞춰 한 음을 고르게" },
-  { id: 2, name: "초보", goal: "8분음표와 셔플, 클릭 2·4박만으로 템포 유지, 록·팝 킥에 붙이기" },
-  { id: 3, name: "초급", goal: "16분음표·싱코페이션, 클릭 1박만, 펑크·모타운·레게 그루브, 7th 코드톤" },
-  { id: 4, name: "중급", goal: "고스트 노트·셋잇단, 2마디 무음 유지, R&B·보사노바, 진행 위 코드톤" },
-  { id: 5, name: "고급", goal: "박 쪼개기 섞기·당겨 치기, 4마디 무음 유지, 펑크 고스트·툼바오, 2옥타브·모드" }
+  { id: 1, tag: "L1", name: "기초", goal: "개방현~5프렛 음 위치, 4분·8분을 클릭에 고르게, 근음 4분음표 그루브, 한 코드 근음, 엄지 슬랩" },
+  { id: 2, tag: "L2", name: "초급", goal: "자연음 전체, 8분 리듬·쉼표·지속음, 근음·5도·옥타브 8분 그루브, 2~4코드 진행 근음" },
+  { id: 3, tag: "L3", name: "중급", goal: "♯·♭ 포함 전체, 16분 조합, 펜타토닉·연결음·접근음, 근음–5음–옥타브 라인, 고스트·해머·풀 슬랩" },
+  { id: 4, tag: "L4", name: "응용", goal: "포지션·옥타브, 싱코페이션·타이·당김음, 장르 그루브·필인, 코드톤·접근음, 펑크·디스코 슬랩" },
+  { id: 5, tag: "W", name: "워킹", goal: "2-feel에서 시작해 코드톤·스케일·크로매틱 접근음으로 걷고, 12마디 블루스와 ii–V–I를 쉬지 않고" }
 ];
 
-const T = (lvl, topics, click, title, note, extra = {}) => ({ mod: "rhythm", lvl, task: "time-set", topics, set: { "groove.click.time": click, ...extra }, title, note });
-const G = (lvl, topics, click, title, note) => ({ mod: "groove", lvl, task: "groove-lock", topics, set: { "groove.click.lock": click }, title, note });
+// 항목 만들기: I(모듈, 레벨, 과제, 주제[], 제목, 설명, 설정{})
+const I = (mod, lvl, task, topics, title, note = "", set = {}) => ({ mod, lvl, task, topics, title, note, set });
 
 export const COURSES = {
   1: [
-    { mod: "notes", lvl: "n1", task: "note-finder", topics: [], set: {}, title: "음 찾기 · 두 줄", note: "무작위 두 줄에서 음 위치 찾기" },
-    T("b4", ["quarter"], "beat", "4분·2분·온음표", "클릭 매 박. 박 머리를 같은 간격으로"),
-    T("b4", ["move"], "beat", "4분 음 옮기기", "근음 → 5음 · 옥타브 · 코드 바꾸기"),
-    T("b4", ["rest"], "beat", "1·3박만 · 2·4박만", "쉬는 박에서 서두르지 않기"),
-    { mod: "arps", lvl: "a1", task: "arp-find", topics: ["maj", "min"], set: {}, title: "메이저·마이너 트라이어드", note: "근음부터 한 옥타브" },
-    { mod: "ear", lvl: "e1", task: "note-name", topics: [], set: {}, title: "음 이름 청음", note: "베이스 음역 한 음 듣고 이름" },
-    { mod: "technique", title: "크로매틱 1234 · 1손가락 1프렛", note: "Technique 모듈에서" }
+    I("notes", "n1", "note-finder", [], "개방현 ~ 5프렛 음 찾기", "4현, 음 이름 보고 위치"),
+    I("rhythm", "r1", "rhythm-loop", ["quarter"], "4분·2분 박자 유지", "클릭에 맞춰 같은 길이로"),
+    I("rhythm", "r1", "metronome-challenge", ["quarter", "eighth"], "메트로놈 챌린지", "클릭을 줄여 가며 판정"),
+    I("rhythm", "r1", "beat-placement", [], "박 자리 찾기", "듣고 음이 시작하는 칸 고르기"),
+    I("groove", "g1", "groove-practice", [], "근음 4분 그루브", "록·팝·블루스 드럼 위 근음"),
+    I("bassline", "bl1", "chord-root", [], "한 코드 근음", "4분·2분·8분 근음"),
+    I("slap", "s1", "slap-drill", [], "엄지 슬랩", "4·3번 줄 엄지, 박 판정")
   ],
   2: [
-    { mod: "notes", lvl: "n2", task: "note-finder", topics: [], set: {}, title: "음 찾기 · 4줄 전체", note: "0~15프렛" },
-    T("b4", ["quarter", "move"], "c24", "4비트 · 클릭 2·4박만", "1·3박은 내가 만듦"),
-    T("b8", ["pump8"], "beat", "8분 펌핑", "8개 음을 같은 크기·길이로"),
-    T("b8", ["dotted", "rest"], "c24", "점4분 · 끊어 치기 · 클릭 2·4박만", ""),
-    T("bsh", ["shuffle"], "beat", "셔플 8분", "따-ㄷ따, 뒤 음은 셋잇단 3번째"),
-    G("g1", ["rock", "pop"], "beat", "록·팝 킥에 붙이기", "드럼 계속"),
-    { mod: "arps", lvl: "a1", task: "arp-quality", topics: ["maj", "min", "dim", "aug", "sus4"], set: {}, title: "트라이어드 종류 바꾸기", note: "C → Cm → Cdim …" },
-    { mod: "ear", lvl: "e2", task: "interval", topics: ["4-5", "octave-compound"], set: {}, title: "음정 청음 · 4·5도·옥타브", note: "베이스 라인에서 가장 많이 쓰는 음정" }
+    I("notes", "n2", "note-finder", [], "자연음 · 무작위 줄", "12프렛까지"),
+    I("rhythm", "r2", "rhythm-loop", [], "8분 리듬", "8분 조합·쉼표·지속음"),
+    I("rhythm", "r2", "rest-sustain", [], "쉼표·지속음", "끊을 곳과 울릴 곳"),
+    I("rhythm", "r2", "rhythm-reading", [], "리듬 읽기 8분", "악보 보고 바로 치기"),
+    I("groove", "g2", "groove-practice", [], "근음·5도·옥타브 8분 그루브", "펌핑·옥타브·근음–5음"),
+    I("groove", "gt", "finger-pick", [], "두 손가락 교대·피크", "핑거 교대·레이킹, 피크 다운·교대"),
+    I("bassline", "bl2", "progression", [], "진행 근음", "I–IV, I–V, I–IV–V–I, I–V–vi–IV"),
+    I("slap", "s2", "slap-drill", [], "엄지 + 팝 옥타브", "옥타브 손 모양 고정")
   ],
   3: [
-    T("b8", ["sync"], "c1", "싱코페이션 · 클릭 1박만", "뒷박·찰스턴·앞당김"),
-    T("b16", ["sixteenth"], "beat", "16분 연속·갤럽", "두 손가락 교대로 고르게"),
-    T("b16", ["dotted16"], "c24", "점8분 + 16분 · 클릭 2·4박만", ""),
-    T("bsh", ["shuffle", "triplet"], "c24", "셔플·셋잇단 · 클릭 2·4박만", ""),
-    G("g1", ["disco"], "beat", "디스코 옥타브", ""),
-    G("g2", ["motown", "hiphop"], "beat", "모타운·힙합", ""),
-    G("g3", ["reggae"], "beat", "레게 원 드롭·스테퍼", "1박을 비우는 감각"),
-    G("g4", ["shuffle"], "beat", "블루스 셔플", ""),
-    { mod: "arps", lvl: "a2", task: "arp-find", topics: ["maj7", "dom7", "m7", "m7b5"], set: {}, title: "7th 코드톤", note: "maj7 · 7 · m7 · m7♭5" },
-    { mod: "ear", lvl: "e3", task: "chord-ear", topics: ["triads"], set: {}, title: "코드 청음 · 트라이어드", note: "" }
+    I("notes", "n3", "note-finder", [], "♯·♭ 포함 전체", "4현 모두, 12음"),
+    I("rhythm", "r3", "metronome-challenge", [], "16분 메트로놈 챌린지", "16분·점8분+16분, 클릭 줄이기"),
+    I("rhythm", "r3", "rhythm-reading", [], "리듬 읽기 16분", ""),
+    I("groove", "g3", "groove-practice", [], "펜타토닉·연결음 그루브", "모타운·부기·블루스"),
+    I("groove", "g3", "groove-variation", [], "그루브 변형", "단순하게·접근음·옥타브·앞당기기"),
+    I("groove", "gt", "muting", [], "뮤팅", "쉼표에서 소리 끊기, 엄지 앵커"),
+    I("bassline", "bl3", "root-fifth", [], "근음과 5음", ""),
+    I("bassline", "bl3", "octave-line", [], "옥타브 라인", ""),
+    I("slap", "s3", "slap-drill", [], "고스트·해머·풀 슬랩", "")
   ],
   4: [
-    T("b16", ["sync16", "ghost"], "cbar2", "16분 싱코페이션·고스트 · 2마디에 한 번", ""),
-    T("b8", ["pump8", "sync"], "drop", "8비트 · 2마디 듣고 2마디 무음", "무음에서 빨라지는지 결과로 확인"),
-    T("bsh", ["triplet"], "c1", "셋잇단 · 클릭 1박만", ""),
-    T("bmix", ["subdiv", "anticip"], "beat", "박 쪼개기 바꾸기 · 당겨 치기", ""),
-    G("g2", ["rnb", "funk"], "beat", "R&B 하프타임·펑크 16분 킥", ""),
-    G("g3", ["bossa"], "beat", "보사노바", ""),
-    G("g1", ["rock", "pop"], "drop", "록·팝 · 드럼 2마디 없이", "드럼이 빠져도 같은 템포"),
-    { mod: "arps", lvl: "a4", task: "arp-follow", topics: ["major251", "blues12"], set: { "afw.pat": "r357" }, title: "진행 위 코드톤 따라가기", note: "ii–V–I · 블루스, R–3–5–7" },
-    { mod: "arps", lvl: "a3", task: "arp-inversion", topics: ["maj", "min", "maj7", "dom7", "m7"], set: {}, title: "전위로 치기", note: "3음·5음·7음부터" },
-    { mod: "slap", title: "엄지 · 팝 기본", note: "Slap 모듈에서" }
+    I("notes", "n4", "note-finder", [], "옥타브 찾기", "다른 줄·옥타브에서 같은 음"),
+    I("rhythm", "r4", "rhythm-loop", ["sync", "anticip"], "싱코페이션·당김음", ""),
+    I("rhythm", "r4", "rest-sustain", [], "타이·쉬고 들어가기", ""),
+    I("groove", "g4", "groove-practice", ["funk", "rnb"], "펑크·R&B 그루브", "16분 고스트·싱코페이션"),
+    I("groove", "g4", "groove-practice", ["reggae", "disco"], "레게·디스코 그루브", "원 드롭·옥타브 디스코"),
+    I("groove", "gt", "ghost-note", [], "고스트 노트", "16분 고스트 채우기"),
+    I("groove", "g4", "with-drums", ["fill"], "드럼과 함께 · 필인", "드럼이 빠져도 같은 템포로"),
+    I("bassline", "bl4", "chord-tones", [], "코드톤", "R–3–5–7"),
+    I("bassline", "bl4", "approach", [], "접근음", "다음 코드 반음 아래·위"),
+    I("bassline", "bl4", "jam", [], "잼", "반주 위에서 자유롭게, 코드톤 보며"),
+    I("slap", "s4", "slap-drill", [], "펑크·디스코 슬랩", "")
   ],
   5: [
-    T("bmix", ["subdiv"], "drop", "박 쪼개기 섞기 · 2마디 무음", ""),
-    T("b16", ["ghost"], "drop4", "16분 고스트 · 4마디 듣고 4마디 무음", ""),
-    T("bmix", ["anticip"], "c1", "당겨 치기·붙임줄 · 클릭 1박만", ""),
-    G("g2", ["funk"], "drop4", "펑크 고스트 · 드럼 4마디 없이", ""),
-    G("g3", ["latin"], "beat", "라틴 툼바오", "1박을 비우고 2박 &·4박"),
-    { mod: "arps", lvl: "a3", task: "arp-two-octave", topics: ["maj7", "dom7", "m7", "m7b5"], set: {}, title: "2옥타브 아르페지오", note: "4번 줄 근음" },
-    { mod: "arps", lvl: "md", task: "shape-learning", topics: ["dorian", "mixolydian"], set: {}, title: "모드 포지션", note: "도리안 · 믹솔리디안" },
-    { mod: "ear", lvl: "e3", task: "melodic", topics: [], set: {}, title: "선율 채보", note: "" },
-    { mod: "slap", title: "고스트 · 더블 썸", note: "Slap 모듈에서" }
+    I("bassline", "walk", "walking", ["w1"], "1 · 2-feel", "2분음표 근음·5음"),
+    I("bassline", "walk", "walking", ["w2"], "2 · 4분 코드톤", "R–3–5–7로 걷기"),
+    I("bassline", "walk", "walking", ["w3"], "3 · 스케일로 걷기", "스케일 음으로 이어 걷기"),
+    I("bassline", "walk", "walking", ["w4"], "4 · 크로매틱 접근음", "4박에 다음 근음 반음"),
+    I("bassline", "walk", "walking", ["w5"], "5 · 12마디 블루스 워킹", "12마디를 쉬지 않고"),
+    I("bassline", "walk", "walking", ["w6"], "6 · ii–V–I 워킹", "메이저·마이너"),
+    I("bassline", "walk", "walking", ["w7"], "7 · 리듬 변형", "스킵 8분·고스트·셋잇단")
   ]
 };
+
+export const courseItem = (step, idx) => (COURSES[step] || [])[idx] || null;
+
+// 항목을 해 본 횟수: 같은 모듈·레벨·과제이고, 주제가 정해진 항목이면 그 주제 중 하나라도 포함한 세션
+export function itemCount(item, records) {
+  if (!item || item.pending) return 0;
+  return records.filter(r => r.module === item.mod && r.level === item.lvl && r.task === item.task &&
+    (!item.topics.length || (r.topics || []).some(t => item.topics.includes(t)))).length;
+}

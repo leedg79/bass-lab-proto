@@ -1,6 +1,8 @@
 // BASS LAB 1단계: 화면 라우터와 화면 구성
 import { MODULES, findModule, findLevel, findTask, moduleName, levelName, taskName, SESSION_TYPES, MODULE_ORDER, topicsFor, topicLabel } from "./data/catalog.js";
 import * as Store from "./core/storage.js";
+import { STEPS, COURSES, courseItem, itemCount } from "./data/courses.js";
+import { practiceChartSvg, fmtMin, MOD_COLOR, defaultShown } from "./ui/practice-chart.js";
 import * as S from "./core/session.js";
 import { formatDuration, formatShort, localDateKey } from "./core/clock.js";
 import * as J from "./core/journal.js";
@@ -18,27 +20,32 @@ import * as ScaleMode from "./modules/scales/mode-view.js";
 import * as ScaleTransition from "./modules/scales/transition-view.js";
 import { renderDictionary } from "./modules/chords/dictionary-view.js";
 import * as LickLearn from "./modules/licks/learn-view.js";
+import * as LickOne from "./modules/licks/one-view.js";
+import { renderLickHome, renderLickBasic, renderLickGenre, renderLickAll } from "./modules/licks/browse-view.js";
 import * as GenreComping from "./modules/chords/comping-view.js";
 import * as ChordScale from "./modules/scales/chordscale-view.js";
 import { LickMove, LickVary, LickBacking } from "./modules/licks/apply-view.js";
 import * as ChordMelody from "./modules/chords/melody-view.js";
+import { makeVoicingTask } from "./modules/chords/voicing-view.js";
 import { renderLickList } from "./modules/licks/list-view.js";
 import { renderLickEditor } from "./modules/licks/editor-view.js";
 import { loadMyLicks, mergeMyLicks } from "./modules/licks/my-licks.js";
 import { getFlags as getLickFlags } from "./modules/licks/lick-flags.js";
 import { renderJam } from "./modules/jam/jam-view.js";
-import { STEPS, COURSES } from "./data/courses.js";
-import { ArpFind, ArpQuality, ArpInversion, ArpTwoOctave, ArpFollow, renderArpDictionary } from "./modules/arps/arp-views.js";
 import { makePatternTask } from "./modules/rhythm/pattern-view.js";
 import { makeTechTask } from "./modules/technique/tech-view.js";
-import { makeGrooveTask } from "./modules/groove/groove-view.js";
 import { makeEarTask } from "./modules/ear/ear-view.js";
 import * as RhythmReading from "./modules/rhythm/reading-view.js";
 import * as RhythmPhrase from "./modules/rhythm/phrase-view.js";
 import { strum, loadInstrument } from "./audio/sampler.js";
-import { unlockAudio } from "./audio/context.js";
+import { unlockAudio, audioHealth, resetAudio, releaseAudio } from "./audio/context.js";
+import * as Ev from "./eval/evaluator.js";
+import { BASS_CONTENT } from "./modules/groove/tasks.js";
+import { micLevel, isMicOpen } from "./audio/mic.js";
+import { summary as evalSummary, summaryText as evalText } from "./eval/eval-core.js";
+import { paintRef, heatLevels } from "./render/marks.js";
 
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "1.0.0";
 
 // 구현된 과제의 연습 화면 (모듈/과제 → 화면 모듈)
 // 화면 모듈: settingsHtml, bindSettings, readSettings, mount, clearFinder
@@ -53,39 +60,37 @@ const CONTENT = {
   "scales/mode-switch": ScaleMode,
   "scales/neck-transition": ScaleTransition,
   "licks/lick-learn": LickLearn,
+  "licks/lick-one": LickOne,
   "chords/genre-comping": GenreComping,
   "scales/chord-scale": ChordScale,
   "licks/lick-move": LickMove,
   "licks/lick-vary": LickVary,
   "licks/lick-backing": LickBacking,
   "chords/chord-melody": ChordMelody,
+  "chords/voicing-switch": makeVoicingTask("switch"),
+  "chords/position-lock": makeVoicingTask("position"),
+  "chords/top-note": makeVoicingTask("topnote"),
+  "chords/situation-card": makeVoicingTask("situation"),
   "rhythm/strum-pattern": makePatternTask("strum"),
   "rhythm/rhythm-reading": RhythmReading,
   "rhythm/comping": makePatternTask("comp"),
   "rhythm/fingerstyle": makePatternTask("finger"),
   "rhythm/percussive": makePatternTask("perc"),
   "rhythm/phrase": RhythmPhrase,
-  "rhythm/time-set": makeGrooveTask("time"),
-  "groove/groove-lock": makeGrooveTask("lock"),
   "ear/note-name": makeEarTask("note"),
   "ear/interval": makeEarTask("interval"),
   "ear/melodic": makeEarTask("melodic"),
   "ear/harmonic": makeEarTask("harmonic"),
   "ear/chord-ear": makeEarTask("chord"),
-  "ear/phrase-transcribe": makeEarTask("phrase")
+  "ear/phrase-transcribe": makeEarTask("phrase"),
+  // BASS LAB 과제(같은 키는 기타 화면을 덮어씀)
+  ...BASS_CONTENT
 };
 // 과제에 pending이 있으면(예: Scales 코드 전환하며 익히기) 아직 연습 화면 없음
 const TECH_TASKS = Object.fromEntries(["t1", "t2", "t3", "t4", "t5"].map(l => [l, makeTechTask(l)]));
-// Arpeggios: 레벨마다 다른 화면(찾기·종류 바꾸기)
-const ARP_CONTENT = {
-  "a1/arp-find": ArpFind.a1, "a2/arp-find": ArpFind.a2, "a3/arp-find": ArpFind.a3,
-  "a1/arp-quality": ArpQuality.a1, "a2/arp-quality": ArpQuality.a2,
-  "a3/arp-inversion": ArpInversion, "a3/arp-two-octave": ArpTwoOctave, "a4/arp-follow": ArpFollow
-};
 const contentFor = (mod, task, level) => {
-  if (mod === "arps") return ARP_CONTENT[`${level}/${task}`] || (["pb", "mm", "md"].includes(level) ? CONTENT[`scales/${task}`] || null : null);
   if (mod === "technique" && task === "drill") return TECH_TASKS[level] || null; const t = findTask(mod, level, task); return t && t.pending ? null : CONTENT[`${mod}/${task}`] || null; };
-function clearContent() { [...Object.values(CONTENT), ...Object.values(TECH_TASKS), ...Object.values(ARP_CONTENT)].forEach(c => c.clearFinder && c.clearFinder()); }
+function clearContent() { [...Object.values(CONTENT), ...Object.values(TECH_TASKS)].forEach(c => c.clearFinder && c.clearFinder()); }
 
 // ───────────── 공용 도우미 ─────────────
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -175,12 +180,15 @@ function parseRoute() {
 function parentOf(parts) {
   const [a, b, c, d] = parts;
   if (a === "m") {
-    if (d) return `m/${b}/${c}`;
+    if (b === "licks" && d === "lick-one") return Store.getSetting("lk.from", `m/licks/${c}`);
+    if (b === "licks" && ["l1", "l2", "l3", "l4", "l5", "l6"].includes(c) && !d) return "m/licks/basic";
+    if (d) { const lv = findLevel(b, c); return lv && lv.tasks.filter(t => !t.hidden).length === 1 ? `m/${b}` : `m/${b}/${c}`; }
     if (c) return `m/${b}`;
     return "";
   }
   if (a === "session") {
     const s = S.getActive();
+    if (s && s.module === "licks" && s.task === "lick-one") return Store.getSetting("lk.from", `m/licks/${s.level}`);
     return s ? `m/${s.module}/${s.level}` : "";
   }
   if (a === "journal") {
@@ -192,12 +200,25 @@ function parentOf(parts) {
   return "";
 }
 
+const MIC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const SLIDERS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+const NAV = {
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>뒤로</span>',
+  home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/></svg><span>홈</span>'
+};
 function setTop(title, parts) {
   $("#topTitle").innerHTML = title ? esc(title) : "<b>BASS</b> LAB";
-  const back = $("#backBtn");
+  const back = $("#backBtn"), home = $("#homeBtn");
   const isHome = parts.length === 0;
-  back.classList.toggle("invisible", isHome);
-  back.onclick = () => go(parentOf(parts));
+  // 홈: 왼쪽 = 데이터 관리, 오른쪽 = 학습일지 / 나머지 화면: 뒤로 · 홈
+  back.classList.toggle("tool", isHome);
+  home.classList.toggle("tool", isHome);
+  back.innerHTML = isHome ? `${ICON.data.replace("<svg ", '<svg aria-hidden="true" ')}<span>데이터</span>` : NAV.back;
+  home.innerHTML = isHome ? `${ICON.journal.replace("<svg ", '<svg aria-hidden="true" ')}<span>학습일지</span>` : NAV.home;
+  back.setAttribute("aria-label", isHome ? "데이터 관리" : "뒤로가기");
+  home.setAttribute("aria-label", isHome ? "학습일지" : "홈");
+  back.onclick = () => go(isHome ? "data" : parentOf(parts));
+  home.onclick = () => go(isHome ? "journal" : "");
 }
 
 let prevMain = null;
@@ -205,6 +226,8 @@ function notifyAutoEnd(r) {
   if (!r) return;
   toast(r.saved ? `세션 자동 종료 · 완료 ${r.record.completedUnits}회 기록함` : "완료 1회 전이라 기록하지 않고 종료함");
 }
+let course = null;   // { step, idx, item, path } 단계별 코스에서 들어온 과제
+
 function render() {
   const parts = parseRoute();
   // 세션 화면을 벗어나면 자동 종료(완료 1회 이상만 기록)
@@ -213,6 +236,8 @@ function render() {
     S.autoEnd("leave").then(r => { S.consumeAutoEnd(); notifyAutoEnd(r); });
   }
   prevMain = parts[0];
+  // 단계별 코스 설정은 그 과제 화면과 세션 화면에서만 유지
+  if (course && !(parts[0] === "session" || (parts[0] === "m" && parts.slice(1, 4).join("/") === course.path))) { course = null; Store.clearOverrides(); }
   runCleanup();
   const [a, b, c, d] = parts;
   let title = "";
@@ -241,9 +266,10 @@ function render() {
 // ───────────── 백킹 트랙 ─────────────
 function renderJamPage() {
   view.innerHTML = `
-    <div class="page-head"><div class="eyebrow">Backing Track</div><h1>백킹 트랙</h1></div>
+    
     <div id="jamArea" style="display:grid;gap:14px"></div>`;
   onCleanup(renderJam($("#jamArea"), { toast }));
+  onCleanup(() => releaseAudio());
   return "백킹 트랙";
 }
 
@@ -261,74 +287,74 @@ document.addEventListener("click", async e => {
 
 // ───────────── 홈 ─────────────
 const ICON = {
-  jam: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
-  journal: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9h16M9 3v4M15 3v4"/></svg>',
-  data: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>'
+  jam: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+  journal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>',
+  data: '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+  notes: '<svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18M9 4v16M15 4v16"/></svg>',
+  chords: '<svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9.7 3.5v17M14.3 3.5v17M5 9h14M5 14.5h14"/></svg>',
+  rhythm: '<svg viewBox="0 0 24 24"><path d="M4 17V9M9 17V5M14 17v-6M19 17V7M3 20h18"/></svg>',
+  scales: '<svg viewBox="0 0 24 24"><path d="M4 19h4v-4h4v-4h4V7h4"/></svg>',
+  licks: '<svg viewBox="0 0 24 24"><path d="M3 14c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/></svg>',
+  technique: '<svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>',
+  groove: '<svg viewBox="0 0 24 24"><circle cx="7" cy="16" r="3"/><circle cx="17" cy="14" r="3"/><path d="M10 16V5l10-2v11"/></svg>',
+  bassline: '<svg viewBox="0 0 24 24"><path d="M3 18h4v-5h5V8h5V4h4"/><circle cx="7" cy="18" r="1.6"/><circle cx="12" cy="13" r="1.6"/><circle cx="17" cy="8" r="1.6"/></svg>',
+  slap: '<svg viewBox="0 0 24 24"><path d="M7 11V5.5a1.5 1.5 0 0 1 3 0V11M10 10V4a1.5 1.5 0 0 1 3 0v6M13 10V5a1.5 1.5 0 0 1 3 0v6M16 11V8a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a6 6 0 0 1-5.2-3L3.5 13a1.5 1.5 0 0 1 2.6-1.5L7 13"/></svg>',
+  ear: '<svg viewBox="0 0 24 24"><path d="M7 15a5 5 0 1 1 9-3c0 2.5-2 3-3 4.5S12 21 10 21"/><path d="M10 12a2 2 0 1 1 3.5 1.3"/></svg>'
 };
 
-// 단계별 보기: 입문~고급 단계마다 모듈 과제를 모은 연습 세트
-function stepsHtml() {
-  const cur = Store.getSetting("home.step", 1);
-  const step = STEPS.find(x => x.id === cur) || STEPS[0];
-  const items = COURSES[step.id] || [];
-  return `
-    <div class="seg wide-seg step-tabs">${STEPS.map(x => `<button type="button" data-step="${x.id}" class="${x.id === step.id ? "sel" : ""}">${esc(x.name)}</button>`).join("")}</div>
-    <p class="muted small" style="margin:10px 2px">${esc(step.goal)}</p>
-    <div class="list">${items.map((it, i) => {
-      const m = findModule(it.mod);
-      const soon = !m || m.soon || !findTask(it.mod, it.lvl, it.task);
-      const lv = !soon ? findLevel(it.mod, it.lvl) : null;
-      return `<button class="list-item course-item ${soon ? "soon" : ""}" type="button" ${soon ? "data-soon" : `data-course="${step.id}:${i}"`} style="--mc:${modColor(it.mod)}">
-        <div class="txt"><small class="course-mod">${esc(m ? m.name : it.mod)}${lv ? ` · ${esc(lv.name)}` : ""}</small><b>${esc(it.title)}</b><span>${esc(soon ? `준비 중 · ${it.note || ""}` : it.note || "")}</span></div>
-        <div class="chev">${soon ? "" : "›"}</div>
-      </button>`;
-    }).join("")}</div>
-    <p class="muted small" style="margin:8px 2px 0">항목을 누르면 주제·설정이 채워진 연습 화면으로 감. 기록은 각 모듈 과제로 쌓여 모듈별 보기와 학습일지에 함께 나옴</p>`;
-}
-function openCourseItem(ref) {
-  const [sid, idx] = ref.split(":").map(Number);
-  const it = (COURSES[sid] || [])[idx];
-  if (!it) return;
-  if (it.topics && it.topics.length) Store.setSetting(`topics:${it.mod}/${it.lvl}/${it.task}`, it.topics);
-  for (const [k, v] of Object.entries(it.set || {})) Store.setSetting(k, v);
-  go(`m/${it.mod}/${it.lvl}/${it.task}`);
-}
-
 function renderHome() {
-  const homeView = Store.getSetting("home.view", "modules");
+  const mode = Store.getSetting("home.view", "module");
+  const step = Math.min(5, Math.max(1, Number(Store.getSetting("home.step", 1)) || 1));
+  const range = Store.getSetting("home.range", "week") === "month" ? "month" : "week";
+  const viewSeg = `<div class="seg home-view" id="homeView"><button type="button" data-v="module" class="${mode === "module" ? "sel" : ""}">모듈</button><button type="button" data-v="step" class="${mode === "step" ? "sel" : ""}">레벨</button></div>`;
   view.innerHTML = `
-    <div class="page-head">
-      <div class="eyebrow">Bass Practice System</div>
-      <h1>무엇을 연습할까요</h1>
-    </div>
-    <div class="today" id="today"><span class="muted">오늘 연습</span> <b>-</b></div>
-    <div class="seg wide-seg home-view" id="homeView"><button type="button" data-v="modules" class="${homeView === "modules" ? "sel" : ""}">모듈별 보기</button><button type="button" data-v="steps" class="${homeView === "steps" ? "sel" : ""}">단계별 보기</button></div>
-    <div id="homeModules" class="${homeView === "modules" ? "" : "hidden"}">
-    <div class="module-grid">
-      ${MODULES.map((m, i) => `
-        <button class="module-card ${MODULES.length % 2 && i === MODULES.length - 1 ? "wide" : ""} ${m.soon ? "soon" : ""}" type="button" ${m.soon ? "data-soon" : `data-mod="${m.id}"`} style="--mc:${modColor(m.id)}">
-          <span class="bar"></span>
-          <span><strong>${i + 1}. ${esc(m.name)}</strong><small>${esc(m.sub)}</small></span>
-          <span class="meta">${m.soon ? esc(m.soon) : `${m.levels.length} LEVELS`}</span>
+    <section class="pc-card" id="pcCard">
+      <div class="pc-head">
+        <div class="today" id="today"><span class="muted">오늘</span> <b>-</b></div>
+        <div class="seg pc-range" id="pcRange"><button type="button" data-r="week" class="${range === "week" ? "sel" : ""}">1주</button><button type="button" data-r="month" class="${range === "month" ? "sel" : ""}">1달</button></div>
+      </div>
+      <div class="pc-chart" id="pcChart"></div>
+      <div class="pc-legend" id="pcLegend"></div>
+    </section>
+    <div class="home-sub"><h2>연습 메뉴</h2>${viewSeg}</div>
+    ${mode === "step" ? `
+    <div class="step-tabs" id="stepTabs">${STEPS.map(x => `<button type="button" data-step="${x.id}" class="${x.id === step ? "sel" : ""}"><b>${esc(x.tag || x.id)}</b><span>${esc(x.name)}</span></button>`).join("")}</div>
+    <p class="step-goal">${esc(STEPS[step - 1].goal)}</p>
+    <div class="list course-list" id="courseList">
+      ${COURSES[step].map((it, i) => it.pending ? `
+        <div class="list-item course-item pending" style="--mc:${modColor(it.mod)}">
+          <span class="cbar"></span>
+          <div class="txt"><b>${esc(it.title)}</b><span>${esc(moduleName(it.mod))} · ${esc(it.note)}</span></div>
+          <span class="tag">준비 중</span>
+        </div>` : `
+        <button class="list-item course-item" type="button" data-ci="${i}" style="--mc:${modColor(it.mod)}">
+          <span class="cbar"></span>
+          <div class="txt"><b>${esc(it.title)}</b><span>${esc(moduleName(it.mod))} · ${esc(levelName(it.mod, it.lvl))} · ${esc(taskName(it.mod, it.lvl, it.task))}${it.note ? ` — ${esc(it.note)}` : ""}</span></div>
+          <span class="done-count" data-cnt="${i}"></span>
+          <div class="chev">›</div>
         </button>`).join("")}
-    </div>
-    </div>
-    <div id="homeSteps" class="${homeView === "steps" ? "" : "hidden"}">${stepsHtml()}</div>
-    <div style="height:14px"></div>
-    <div class="tool-row">
-      <button class="tool-card" type="button" data-go="jam">${ICON.jam}<div><b>백킹 트랙</b><span>드럼·코드 반주(베이스 빠짐)</span></div></button>
-      <button class="tool-card" type="button" data-go="journal">${ICON.journal}<div><b>학습일지</b><span>연·월·일 기록</span></div></button>
-      <button class="tool-card" type="button" data-go="data">${ICON.data}<div><b>데이터 관리</b><span>백업 · 복원</span></div></button>
-    </div>
+    </div>` : `
+    <div class="module-grid">
+      ${MODULES.map(m => `
+        <button class="module-card" type="button" data-mod="${m.id}" style="--mc:${modColor(m.id)}" aria-label="${esc(m.name)} · ${esc(m.sub)}">
+          <span class="mc-ic">${ICON[m.id] || ""}</span>
+          <strong>${esc(m.name)}</strong>
+        </button>`).join("")}
+      <button class="module-card" type="button" data-go="jam" style="--mc:var(--accent)" aria-label="백킹 트랙">
+        <span class="mc-ic">${ICON.jam}</span>
+        <strong>백킹 트랙</strong>
+      </button>
+    </div>`}
     <div id="homeNotice"></div>`;
   view.onclick = e => {
-    const hv = e.target.closest("#homeView [data-v]");
-    if (hv) { Store.setSetting("home.view", hv.dataset.v); return renderHome(); }
-    const st = e.target.closest("[data-step]");
-    if (st) { Store.setSetting("home.step", Number(st.dataset.step)); $("#homeSteps").innerHTML = stepsHtml(); return; }
-    const ci = e.target.closest("[data-course]");
-    if (ci) return openCourseItem(ci.dataset.course);
-    if (e.target.closest("[data-soon]")) return toast("이 모듈은 준비 중임");
+    const v = e.target.closest("#homeView [data-v]");
+    if (v) { Store.setSetting("home.view", v.dataset.v); return renderHome(); }
+    const r = e.target.closest("#pcRange [data-r]");
+    if (r) { Store.setSetting("home.range", r.dataset.r); return renderHome(); }
+    const st = e.target.closest("#stepTabs [data-step]");
+    if (st) { Store.setSetting("home.step", Number(st.dataset.step)); return renderHome(); }
+    const ci = e.target.closest("[data-ci]");
+    if (ci) return openCourseItem(step, Number(ci.dataset.ci));
     const m = e.target.closest("[data-mod]");
     if (m) return go(`m/${m.dataset.mod}`);
     const g = e.target.closest("[data-go]");
@@ -338,7 +364,38 @@ function renderHome() {
     const today = localDateKey(Date.now());
     const d = J.summarizeDay(list, today);
     const el = $("#today");
-    if (el) el.innerHTML = `<span class="muted">오늘 연습</span> <b>${formatShort(d.totals.sec)}</b> <span class="muted">· 완료 ${d.totals.units}회 · 세션 ${d.totals.sessions}개</span>`;
+    if (el) el.innerHTML = `<span class="muted">오늘</span> <b>${formatShort(d.totals.sec)}</b> <span class="muted">· 완료 ${d.totals.units}회</span>`;
+    const pts = J.practiceSeries(list, today, range);
+    // 모듈 색상 칩: 누르면 그 모듈 선 켜기·끄기(고른 칩은 기억), 총량은 항상
+    const saved = Store.getSetting("home.pcMods", null);
+    let shown = Array.isArray(saved) ? saved.filter(m => J.CHART_MODULES.includes(m)) : defaultShown(pts, J.CHART_MODULES);
+    const paintPc = () => {
+      if ($("#pcChart")) $("#pcChart").innerHTML = practiceChartSvg(pts, shown);
+      if ($("#pcLegend")) $("#pcLegend").innerHTML = `<span class="pc-chip on" style="--c:#f4efe8" title="총량" aria-label="총량(항상 표시)"></span>` +
+        J.CHART_MODULES.map(m => `<button type="button" class="pc-chip ${shown.includes(m) ? "on" : ""}" data-pcm="${m}" style="--c:${MOD_COLOR[m]}" title="${esc(moduleName(m))}" aria-label="${esc(moduleName(m))} 선 ${shown.includes(m) ? "끄기" : "켜기"}" aria-pressed="${shown.includes(m)}"></button>`).join("");
+    };
+    paintPc();
+    const lg = $("#pcLegend");
+    if (lg) lg.onclick = e => {
+      const c = e.target.closest("[data-pcm]"); if (!c) return;
+      e.stopPropagation();
+      const m = c.dataset.pcm;
+      shown = shown.includes(m) ? shown.filter(x => x !== m) : [...shown, m];
+      Store.setSetting("home.pcMods", shown); paintPc();
+    };
+    if (mode === "step") {
+      let done = 0, total = 0;
+      COURSES[step].forEach((it, i) => {
+        if (it.pending) return;
+        total++;
+        const n = itemCount(it, list);
+        if (n) done++;
+        const c = view.querySelector(`[data-cnt="${i}"]`);
+        if (c) c.innerHTML = n ? `<span class="tag accent">${n}회</span>` : "";
+      });
+      const g = $(".step-goal");
+      if (g) g.innerHTML = `${esc(STEPS[step - 1].goal)} <span class="muted">· 해 본 항목 ${done}/${total}</span>`;
+    }
     const last = Store.getSetting("lastBackupAt", 0);
     const stale = list.length > 0 && (!last || Date.now() - last > 7 * 864e5);
     const n = $("#homeNotice");
@@ -349,10 +406,23 @@ function renderHome() {
   return "";
 }
 
+// 단계별 코스 항목 → 미리 정한 주제·설정을 이 세션에만 적용하고 과제 화면으로
+function openCourseItem(step, idx) {
+  const it = courseItem(step, idx);
+  if (!it || it.pending) return;
+  const path = `${it.mod}/${it.lvl}/${it.task}`;
+  const ov = { ...(it.set || {}) };
+  if (it.topics.length) ov[`topics:${path}`] = it.topics;
+  Store.setOverrides(ov);
+  course = { step, idx, item: it, path };
+  go(`m/${path}`);
+}
+
 // ───────────── 레벨 선택 ─────────────
 function renderLevels(modId) {
   const m = findModule(modId);
-  if (!m || m.soon) { go("", { replace: true }); return null; }
+  if (!m) { go("", { replace: true }); return null; }
+  if (modId === "licks") return renderLickHome(view, { go });
   view.innerHTML = `
     <div class="page-head">
       <div class="eyebrow">${esc(m.name)} · 레벨 선택</div>
@@ -372,8 +442,16 @@ function renderLevels(modId) {
 
 // ───────────── 과제 선택 ─────────────
 function renderTasks(modId, lvlId) {
+  if (modId === "licks") {
+    if (lvlId === "basic") return renderLickBasic(view, { go });
+    if (lvlId === "all") return renderLickAll(view, { go });
+    if (lvlId.startsWith("g-")) return renderLickGenre(view, lvlId.slice(2), { go });
+  }
   const m = findModule(modId), l = findLevel(modId, lvlId);
   if (!m || !l) { go(`m/${modId}`, { replace: true }); return null; }
+  // 과제가 하나뿐인 레벨은 과제 선택 화면을 건너뛰고 바로 세션 설정으로(v2.12.1)
+  const only = l.tasks.filter(t => !t.hidden);
+  if (only.length === 1) { go(`m/${modId}/${lvlId}/${only[0].id}`, { replace: true }); return null; }
   view.innerHTML = `
     <div class="page-head">
       <div class="eyebrow">${esc(m.name)} · ${esc(l.name)} · 과제 선택</div>
@@ -381,7 +459,7 @@ function renderTasks(modId, lvlId) {
       <p>${esc(l.desc)}</p>
     </div>
     <div class="list">
-      ${l.tasks.map(t => `
+      ${l.tasks.filter(t => !t.hidden).map(t => `
         <button class="list-item" type="button" data-task="${t.id}">
           <div class="txt"><b>${esc(t.name)}</b><span>${esc(t.unit.label)}</span></div>
           <span class="tag">${esc(SESSION_TYPES[t.type] || t.type)}</span>
@@ -416,19 +494,6 @@ function renderTask(modId, lvlId, taskId) {
     else renderLickList($("#lickArea"), { level: lvlId, toast, ask });
     return m.name;
   }
-  if (t.reference && modId === "arps") {
-    view.innerHTML = `
-      <div class="session-layout">
-        <div class="panel session-head span-all">
-          <div class="crumbs">${esc(m.name)} · ${esc(l.name)}</div>
-          <h1>${esc(t.name)}</h1>
-          <div class="tag-row"><span class="tag">참고 기능 · 기록 없음</span></div>
-        </div>
-        <div class="span-all" id="dictArea" style="display:grid;gap:14px"></div>
-      </div>`;
-    renderArpDictionary($("#dictArea"), { level: lvlId, toast });
-    return m.name;
-  }
   if (t.reference && modId === "chords") {
     view.innerHTML = `
       <div class="session-layout">
@@ -458,6 +523,7 @@ function renderTask(modId, lvlId, taskId) {
           <span class="tag">${esc(t.unit.label)}</span>
         </div>
       </div>
+      ${course && course.path === `${modId}/${lvlId}/${taskId}` ? `<div class="course-banner span-all"><b>${esc(STEPS[course.step - 1].name)} 코스</b> · ${esc(course.item.title)}<br><span class="muted small">코스에서 정한 학습 주제·설정이 미리 골라져 있음. 이 세션에만 적용되고 모듈 메뉴의 내 설정은 바뀌지 않음</span></div>` : ""}
       ${topics.length ? `<div class="panel span-all" id="topicPanel">
         <div class="topic-head"><h3 class="panel-title">학습 주제</h3><button type="button" class="btn small ghost" id="topicAll">전체 선택</button></div>
         <div class="topic-list">${topics.map(tp => `<label class="topic ${tp.pending ? "pending" : ""}"><input type="checkbox" value="${esc(tp.id)}" ${selected.has(tp.id) ? "checked" : ""} ${tp.pending ? "disabled" : ""}><span>${esc(tp.name)}${tp.pending ? ` <small>${esc(tp.pending)}</small>` : ""}</span></label>`).join("")}</div>
@@ -469,10 +535,10 @@ function renderTask(modId, lvlId, taskId) {
           : `<b>학습 콘텐츠 준비 중</b><br>이 과제의 실제 연습 화면은 ${t.pending ? esc(t.pending) : `개발 ${m.stage}단계에서 구현됨`}. 지금은 학습 주제를 골라 세션 시작·일시정지·종료와 기록·학습일지를 사용할 수 있음`}
       </div>`}
       ${t.reference ? "" : `
-      <div class="span-all">
+      <div class="span-all ctl-dock task-dock">
         ${otherActive ? `<div class="autopause" style="margin-bottom:10px">다른 세션이 진행 중임: ${esc(moduleName(active.module))} · ${esc(taskName(active.module, active.level, active.task))}</div>` : ""}
         <button class="btn primary wide" id="startBtn" type="button" style="min-height:58px;font-size:18px">세션 시작</button>
-        <p class="muted small" style="text-align:center;margin:8px 0 0">다음 화면에서 "연습 시작"을 눌러야 시간 측정이 시작됨. 세션 중에도 설정을 바꿀 수 있고, 화면을 나가면 자동 종료됨(완료 1회 이상일 때만 기록)</p>
+        <p class="muted small" style="text-align:center;margin:0">설정은 세션 중에도 바꿀 수 있음 · 화면을 나가면 자동 종료</p>
       </div>`}
     </div>`;
   if (content) content.bindSettings(view);
@@ -513,6 +579,68 @@ function renderTask(modId, lvlId, taskId) {
 }
 
 // ───────────── 진행 중 세션 화면 ─────────────
+// 연주 평가를 붙일 수 있는 모듈(Notes ~ Technique)
+const EVAL_MODULES = ["notes", "rhythm", "groove", "bassline", "slap"];
+// 마이크 판정이 없는 과제(v2.10.0: 코드 구성음 평가 삭제)
+const NO_EVAL = new Set([]);
+// 마이크(연주 평가) 기본 켬. 세션 화면 버튼으로 바꾼 값을 기억함
+const micWanted = s => {
+  const o = (s && s.options) || {};
+  if (o.mic === "on") return true;
+  if (o.mic === "off") return false;
+  return Store.getSetting("eval.on", !window.__basslabMicDefaultOff);
+};
+async function micOn() {
+  if (Ev.isOn()) return true;
+  try {
+    if (window.__basslabEvalFake) Ev._test.enableFake(); else await Ev.enable();
+    return true;
+  } catch (e) { toast("마이크를 켤 수 없음: " + (e.message || e.name)); return false; }
+}
+
+// 마이크 버튼(세션 바)·평가 시트·연습 화면 위 입력 표시(막대·들린 음·판정 문구)
+function bindEvalPanel(wantRef) {
+  const sw = $("#evalSwitch");
+  const draw = () => {
+    const on = Ev.isOn();
+    if (sw) { sw.textContent = on ? "ON" : "OFF"; sw.classList.toggle("on", on); }
+    const c = $("#evalChip"); if (c) { c.querySelector("span").textContent = on ? "마이크 ON" : wantRef.want && !on ? "마이크 켜는 중" : "마이크 OFF"; c.classList.toggle("sel", on); c.setAttribute("aria-pressed", on ? "true" : "false"); }
+    const b = $("#evalBox"); if (b) b.classList.toggle("hidden", !on);
+  };
+  const off = Ev.onChange(({ text, kind }) => {
+    const el = $("#evalLast"); if (!el) return;
+    el.textContent = text; el.className = "eb-msg " + (kind || "");
+  });
+  onCleanup(off);
+  const toggle = async () => {
+    if (Ev.isOn()) { Ev.disable(); wantRef.want = false; Store.setSetting("eval.on", false); draw(); return; }
+    wantRef.want = true; Store.setSetting("eval.on", true); draw();
+    if (await micOn()) { const h = $("#evalHeard"); if (h) h.textContent = window.__basslabEvalFake ? "테스트 입력" : `입력: ${Ev.inputLabel()}`; }
+    else wantRef.want = false;
+    draw();
+  };
+  if (sw) sw.onclick = toggle;
+  if ($("#evalChip")) $("#evalChip").onclick = toggle;
+  wantRef.draw = draw;
+  const t = setInterval(() => {
+    const h = Ev.heard();
+    const on = Ev.isOn();
+    if (on && h) { const e = $("#evalHeard"); if (e) e.textContent = `들린 음 ${h.name}`; const n = $("#ebHeard"); if (n) n.textContent = h.name; }
+    const w = on ? Math.min(100, Math.sqrt(micLevel()) * 2500) + "%" : "0%";
+    const m = $("#evalMeter"); if (m) m.style.width = w;
+    const m2 = $("#ebMeter"); if (m2) m2.style.width = w;
+    const d = $("#audioDiag"); if (d) d.textContent = audioDiagText();
+  }, 120);
+  onCleanup(() => clearInterval(t));
+  draw();
+}
+function audioDiagText() {
+  const h = audioHealth();
+  const inp = Ev.isOn() || isMicOpen() ? Ev.inputLabel() || "기본 입력" : "꺼짐";
+  if (!h.exists) return `오디오: 아직 안 켬 · 입력: ${inp}`;
+  return `오디오: ${h.state === "running" ? (h.flowing ? "정상" : "멈춤(시계 안 흐름)") : h.state} · ${h.sampleRate}Hz · 다시 연결 ${h.resets}회 · 입력: ${inp}`;
+}
+
 function renderSession() {
   const s0 = S.getActive();
   if (!s0) { go("", { replace: true }); return null; }
@@ -542,6 +670,15 @@ function renderSession() {
             <div class="seg" id="beatSeg">${[2, 3, 4, 6].map(n => `<button type="button" data-beats="${n}" class="${n === metro.beats ? "sel" : ""}">${n}/4</button>`).join("")}</div>
           </div>
         </div>`;
+  const evalable = !!content && EVAL_MODULES.includes(s0.module) && !NO_EVAL.has(`${s0.module}/${s0.task}`);
+  const evalPanel = evalable ? `
+        <div class="panel eval-panel" id="evalPanel">
+          <div class="metro-top"><h3>연주 평가 <small class="muted">마이크</small></h3><button class="switch" id="evalSwitch" type="button">OFF</button></div>
+          <div class="eval-meter"><i id="evalMeter"></i></div>
+          <div class="eval-heard muted small" id="evalHeard">마이크(또는 고른 입력 장치)로 연주를 듣고 문제마다 판정함. 세션 바의 마이크 버튼으로 바로 켜고 끔</div>
+          <div class="eval-sum muted small" id="evalSum"></div>
+          <div class="muted small" id="audioDiag" style="margin-top:8px"></div>
+        </div>` : "";
   const tagsHtml = s => `<span class="tag accent">${esc(SESSION_TYPES[s.type] || s.type)}</span>${(s.topics || []).map(id => `<span class="tag">${esc(topicLabel(s.module, s.level, s.task, [id]))}</span>`).join("")}`;
   const head = `
       <div class="panel session-head span-all">
@@ -551,30 +688,48 @@ function renderSession() {
       </div>`;
   // 세션 중 설정 변경: 학습 주제 + 과제 설정
   const live = content ? `
-      <details class="panel span-all live-settings" id="liveSettings">
-        <summary>설정 변경 <small class="muted">학습 주제·키·속도 등 — 바꾸고 "적용"</small></summary>
-        ${topics.length ? `<div class="topic-list" id="liveTopics" style="margin-top:12px">${topics.map(tp => `<label class="topic ${tp.pending ? "pending" : ""}"><input type="checkbox" value="${esc(tp.id)}" ${(s0.topics || []).includes(tp.id) ? "checked" : ""} ${tp.pending ? "disabled" : ""}><span>${esc(tp.name)}</span></label>`).join("")}</div>` : ""}
+      <div class="live-settings" id="liveSettings">
+        ${topics.length ? `<h4 class="sheet-h">학습 주제</h4><div class="topic-list" id="liveTopics">${topics.map(tp => `<label class="topic ${tp.pending ? "pending" : ""}"><input type="checkbox" value="${esc(tp.id)}" ${(s0.topics || []).includes(tp.id) ? "checked" : ""} ${tp.pending ? "disabled" : ""}><span>${esc(tp.name)}</span></label>`).join("")}</div>` : ""}
         <div id="liveForm" style="margin-top:14px">${content.settingsHtml(s0.level)}</div>
-        <button class="btn primary wide" id="liveApply" type="button" style="margin-top:14px">적용</button>
-        <p class="muted small" style="margin:6px 0 0">적용하면 연습 화면이 새 설정으로 다시 시작됨. 연습시간과 완료 횟수는 이어짐</p>
-      </details>` : "";
+        <button class="btn primary wide" id="liveApply" type="button" style="margin-top:16px">적용하고 계속</button>
+        <p class="muted small" style="margin:6px 0 0">적용하면 연습 화면이 새 설정으로 다시 시작됨. 연습시간과 완료 횟수는 이어짐 · 완료 기준: ${esc(unitLabel)}</p>
+      </div>` : "";
+  // v2.11.0: 동그라미 시작 화면 대신, 연습 화면을 먼저 보여 주고 아래 고정 "시작" 버튼 하나로 시작(모든 과제 공통)
   const gate = `
-      <div class="panel span-all practice-gate" id="gate">
-        <p>준비가 되면 연습을 시작함. 이 버튼을 누른 순간부터 연습시간을 잼</p>
-        <button class="btn primary wide" id="practiceStart" type="button" style="min-height:58px;font-size:18px">연습 시작</button>
+      <div class="start-dock" id="gate">
+        <button class="btn primary wide" id="practiceStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>시작</span></button>
+        <p>화면을 보고 준비가 되면 시작 · 시간이 재지고 반주형은 준비 클릭 뒤 연주</p>
       </div>`;
   view.innerHTML = content ? `
-    <div class="session-layout content-layout">
-      ${head}
-      <div class="panel status-bar span-all">
-        <div class="status-time"><div class="state-label" id="stateLabel">READY</div><div class="mid-time" id="bigTime">00:00</div></div>
+    <div class="sess content-layout">
+      <div class="sess-bar">
+        <div class="sess-name"><small>${esc(levelName(s0.module, s0.level))}</small><b>${esc(s0.task === "lick-one" && s0.options && s0.options.lickId ? `릭 ${s0.options.lickId}` : taskName(s0.module, s0.level, s0.task).split(" · ")[0])}</b></div>
+        <div class="sess-clock"><i class="sc-dot" id="stateDot"></i><span id="bigTime">00:00</span><span class="state-label sr" id="stateLabel">READY</span></div>
         <button class="btn warn" id="pauseBtn" type="button">일시정지</button>
         <button class="btn danger" id="endBtn" type="button">종료</button>
       </div>
-      ${live}
+      <div class="sess-strip">
+        <span class="ss-units">완료 <b id="unitCount">0</b>회</span>
+        <span class="ss-tags" id="sessTags">${tagsHtml(s0)}</span>
+        ${evalable ? `<button class="chip ss-chip mic-chip" id="evalChip" type="button" aria-label="마이크 켜고 끄기" aria-pressed="false">${MIC_ICON}<span>마이크 OFF</span></button>` : ""}
+        <button class="chip ss-chip" id="openSettings" type="button" aria-label="세션 설정 열기">${SLIDERS_ICON}<span>설정</span></button>
+      </div>
+      ${evalable ? `<div class="eval-box hidden" id="evalBox" aria-live="polite">
+        <div class="eb-top"><span class="eb-meter" aria-hidden="true"><i id="ebMeter"></i></span><span class="eb-heard">들린 음 <b id="ebHeard">-</b></span></div>
+        <div class="eb-msg" id="evalLast">마이크 켜짐 · 문제가 나오면 판정 시작</div>
+      </div>` : ""}
+      <div class="content-panel" id="contentArea"></div>
       ${gate}
-      <div class="panel content-panel" id="contentArea"></div>
-      <div style="display:grid;gap:12px;align-content:start">${unitsPanel}</div>
+    </div>
+    <div class="ssheet hidden" id="sessSheet" role="dialog" aria-label="세션 설정">
+      <div class="sheet-bg" data-close></div>
+      <div class="sheet-card">
+        <div class="sheet-grip"></div>
+        <div class="sheet-top"><b>세션 설정</b><button class="nav-btn" type="button" data-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        ${evalable ? `<div class="seg sheet-tabs" id="sheetTabs"><button type="button" data-tab="set" class="sel">연습 설정</button><button type="button" data-tab="eval">연주 평가</button></div>` : ""}
+        <div class="sheet-body" data-pane="set">${live}</div>
+        ${evalable ? `<div class="sheet-body hidden" data-pane="eval">${evalPanel}</div>` : ""}
+      </div>
     </div>` : `
     <div class="session-layout">
       ${head}
@@ -603,7 +758,7 @@ function renderSession() {
 
   // 연습 화면 붙이기·다시 붙이기
   let unmount = null;
-  const api = { getActive: S.getActive, elapsedMs: S.elapsedMs, addUnit: n => S.addCompletedUnit(n), toast };
+  const api = { getActive: S.getActive, elapsedMs: S.elapsedMs, addUnit: n => S.addCompletedUnit(n), toast, eval: Ev };
   const mountContent = () => {
     if (!content) return;
     if (unmount) { try { unmount(); } catch (_) {} }
@@ -612,8 +767,33 @@ function renderSession() {
   };
   // 반주·연주형 과제는 "연습 시작"과 함께 재생 시작 (자동 시험에서는 window.__basslabNoAutostart로 끔)
   const autostart = () => { if (window.__basslabNoAutostart) return; const b = $("#contentArea [data-autostart]"); if (b) b.click(); };
+  const sheet = $("#sessSheet");
+  const openSheet = (tab = "set") => {
+    if (!sheet) return;
+    sheet.classList.remove("hidden");
+    $$("#sessSheet [data-pane]").forEach(p => p.classList.toggle("hidden", p.dataset.pane !== tab));
+    $$("#sheetTabs [data-tab]").forEach(b => b.classList.toggle("sel", b.dataset.tab === tab));
+  };
+  const closeSheet = () => { if (sheet) sheet.classList.add("hidden"); };
+  if (sheet) {
+    sheet.addEventListener("click", e => {
+      if (e.target.closest("[data-close]")) return closeSheet();
+      const tb = e.target.closest("#sheetTabs [data-tab]");
+      if (tb) openSheet(tb.dataset.tab);
+    });
+    $("#openSettings").onclick = () => openSheet("set");
+  }
+  Ev.setSink(r => S.recordEval(r));
   mountContent();
   onCleanup(() => { if (unmount) try { unmount(); } catch (_) {} });
+  const mic = { want: evalable && micWanted(s0) };
+  if (evalable) bindEvalPanel(mic);
+  onCleanup(() => { if (Ev.isOn()) Ev.disable(); Ev.end(); });
+  // 세션을 벗어나면(종료·자동 종료·화면 이탈) 재생기·마이크·오디오 장치를 모두 정리 → 아이폰 백그라운드 오디오 표시가 남지 않게
+  onCleanup(() => { document.body.classList.remove("sess-ready"); releaseAudio(); });
+  // 마이크 기본 켬: "연습 시작"(터치) 때 켬. 이미 진행 중인 세션 화면에 다시 들어오면 바로 켬
+  const micAtStart = async () => { if (evalable && mic.want && !Ev.isOn()) { await micOn(); if (mic.draw) mic.draw(); } };
+  if (S.getActive().status !== "ready") micAtStart();
 
   if (content) {
     content.bindSettings($("#liveForm"));
@@ -626,16 +806,18 @@ function renderSession() {
       if (content.clearFinder) content.clearFinder();
       mountContent();
       $("#sessTags").innerHTML = tagsHtml(S.getActive());
-      $("#liveSettings").open = false;
+      closeSheet();
       toast("새 설정을 적용함");
       if (S.getActive().status === "running") autostart();
     };
   }
 
-  $("#practiceStart").onclick = () => {
+  $("#practiceStart").onclick = async () => {
     S.beginPractice();
     holdScreen(true);
     paint();
+    // 마이크를 먼저 연 뒤 반주를 시작(마이크를 여는 순간 아이폰 오디오 경로가 바뀌어 재생이 끊기는 것을 피함)
+    if (evalable && mic.want && !Ev.isOn()) { unlockAudio(); await micAtStart(); }
     autostart();
   };
 
@@ -657,13 +839,16 @@ function renderSession() {
     $("#bigTime").textContent = formatDuration(S.elapsedSec());
     const lab = $("#stateLabel");
     lab.textContent = ready ? "READY" : running ? "RUNNING" : "PAUSED";
-    lab.className = "state-label " + (running ? "running" : "paused");
-    $("#pauseBtn").textContent = running ? "일시정지" : "재개";
+    lab.className = "state-label sr " + (running ? "running" : "paused");
+    if ($("#stateDot")) $("#pauseBtn").innerHTML = running ? `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg><span class="sr">일시정지</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span class="sr">재개</span>`;
+    else $("#pauseBtn").textContent = running ? "일시정지" : "재개";
     $("#pauseBtn").className = "btn " + (running ? "warn" : "primary");
+    if ($("#stateDot")) $("#stateDot").className = "sc-dot " + (ready ? "" : running ? "running" : "paused");
     $("#pauseBtn").classList.toggle("hidden", ready);
     $("#gate").classList.toggle("hidden", !ready);
-    if ($("#contentArea")) $("#contentArea").classList.toggle("hidden", ready);
+    document.body.classList.toggle("sess-ready", ready && !!$("#contentArea"));
     $("#unitCount").textContent = s.completedUnits;
+    if ($("#evalSum")) $("#evalSum").textContent = Ev.isOn() || s.eval ? evalText(evalSummary(s.eval)) : "";
     if (!hasMetro) return;
     const sw = $("#metroSwitch");
     sw.textContent = metro.on ? "ON" : "OFF";
@@ -752,6 +937,37 @@ function renderSession() {
 }
 
 // ───────────── 종료 결과 ─────────────
+// 틀린 자리 누적: 악보를 다시 그려 자주 틀린 음일수록 진한 빨강
+const heatKeys = ev => Object.entries((ev && ev.heat) || {}).filter(([, h]) => h.ref && h.ref.kind === "score" && Object.keys(h.bad || {}).length).map(([k]) => k);
+function heatHtml(ev) {
+  const keys = heatKeys(ev);
+  if (!keys.length) return "";
+  return `<h4 style="margin:14px 0 0">악보에서 틀린 곳</h4>
+    <div class="heat-legend"><span><i style="background:#f07070"></i> 가끔</span><span><i style="background:#e53030"></i> 자주</span><span><i style="background:#d40000"></i> 거의 매번</span></div>
+    <div class="heat-list">${keys.map((k, n) => { const h = ev.heat[k]; return `<div class="heat-item"><h4>${esc(h.ref.title)} <small class="muted">${h.tries}번 중 틀린 음 ${Object.keys(h.bad).length}개</small></h4><div class="tab-wrap score-wrap" data-heat="${n}"></div></div>`; }).join("")}</div>`;
+}
+function paintHeat(root, ev) {
+  heatKeys(ev).forEach((k, n) => { const h = ev.heat[k]; const el = root.querySelector(`[data-heat="${n}"]`); try { paintRef(el, h.ref, heatLevels(h.bad, h.tries)); } catch (_) {} });
+}
+function evalHtml(r) {
+  const sm = evalSummary(r.eval);
+  if (!sm) return "";
+  return `
+      <div class="panel eval-result" style="margin-top:16px">
+        <h3 style="margin:0 0 10px">연주 평가</h3>
+        <div class="result-grid">
+          <div class="stat"><div class="k">평가 횟수</div><div class="v">${sm.attempts}회</div></div>
+          <div class="stat"><div class="k">정확도</div><div class="v">${sm.accuracy}%</div></div>
+          <div class="stat"><div class="k">${sm.avgTimeMs != null ? "평균 수행시간" : "박자 오차 평균"}</div><div class="v">${sm.avgTimeMs != null ? (sm.avgTimeMs / 1000).toFixed(1) + "초" : sm.avgOffsetMs != null ? sm.avgOffsetMs + "ms" : "-"}</div></div>
+          <div class="stat"><div class="k">실수</div><div class="v">${sm.mistakes}회</div></div>
+        </div>
+        ${heatHtml(r.eval)}
+        ${sm.top.length && !heatKeys(r.eval).length ? `<p class="muted small" style="margin:10px 0 0">자주 틀린 곳: ${sm.top.map(x => `${esc(x.label)} ${x.n}회`).join(", ")}</p>` : ""}
+        <details style="margin-top:8px"><summary class="small">문제별 기록 ${r.eval.log.length}건</summary>
+          <ol class="eval-log small">${r.eval.log.map(x => `<li class="${x.ok ? "ok" : "bad"}">${esc(x.l)} · ${x.s}%${x.t != null ? ` · ${(x.t / 1000).toFixed(1)}초` : ""}${x.m.length ? ` · ${esc(x.m.join(", "))}` : ""}</li>`).join("")}</ol></details>
+      </div>`;
+}
+
 function renderDone(id) {
   view.innerHTML = `<div class="empty-state">기록을 불러오는 중</div>`;
   Store.getAllSessions().then(list => {
@@ -767,10 +983,12 @@ function renderDone(id) {
         <div class="stat"><div class="k">일시정지</div><div class="v">${r.pauses.length}회</div></div>
         <div class="stat"><div class="k">일시정지 시간</div><div class="v">${formatDuration(pauseSec)}</div></div>
       </div>
+      ${evalHtml(r)}
       <div class="btn-row" style="margin-top:16px">
         <button class="btn primary" type="button" id="again">같은 과제 다시</button>
         <button class="btn" type="button" id="toDay">오늘 학습일지</button>
       </div>`;
+    if (r.eval) paintHeat(view, r.eval);
     $("#again").onclick = () => go(`m/${r.module}/${r.level}/${r.task}`);
     $("#toDay").onclick = () => go(`journal/d/${r.date}`);
   });
@@ -944,6 +1162,7 @@ function logItem(r) {
         <dt>실제 연습</dt><dd>${formatDuration(r.activeSec)} (${r.activeSec}초)</dd>
         <dt>일시정지</dt><dd>${r.pauses.length}회 · ${formatDuration(pauseSec)}${r.pauses.length ? `<br><span class="muted small">${r.pauses.map(p => `${hm(p.from)}~${hm(p.to)} ${reasons[p.reason] || p.reason}`).join(", ")}</span>` : ""}</dd>
         <dt>완료 횟수</dt><dd>${r.completedUnits}회</dd>
+        ${r.eval ? `<dt>연주 평가</dt><dd>${esc(evalText(evalSummary(r.eval)))}${evalSummary(r.eval).top.length ? `<br><span class="muted small">자주 틀린 곳: ${evalSummary(r.eval).top.map(x => `${esc(x.label)} ${x.n}회`).join(", ")}</span>` : ""}</dd>` : ""}
         ${r.options && r.options.timeLimit ? `<dt>설정</dt><dd>제한시간 ${r.options.timeLimit}초</dd>` : ""}
         ${r.options && r.options.bpm ? `<dt>설정</dt><dd>${r.options.style ? `${esc((PLAY_KEYS.find(k => k.pc === r.options.key) || {}).name || "")} 장조 · ${esc((PLAY_STYLES[r.options.style] || {}).name || r.options.style)} · ` : ""}시작 BPM ${r.options.bpm}</dd>` : ""}
       </dl>
@@ -1108,6 +1327,7 @@ function updateDock() {
   const onSession = parseRoute()[0] === "session";
   const show = !!s && !onSession;
   dock.classList.toggle("hidden", !show);
+  document.body.classList.toggle("has-dock", show);
   clearInterval(dockTimer);
   if (!show) return;
   const paint = () => {
@@ -1143,11 +1363,25 @@ async function boot() {
     const s = S.getActive();
     if (document.visibilityState === "visible" && s && s.status === "running") holdScreen(true);
   });
-  $("#homeBtn").onclick = () => go("");
   const dock = $("#sessionDock");
   dock.onclick = () => go("session");
   dock.onkeydown = e => { if (e.key === "Enter") go("session"); };
   window.addEventListener("hashchange", render);
+  // 오디오 멈춤 안내: 소리를 한 번 낸 뒤 시계가 안 흐르면(아이폰 마이크·USB 장치 전환 등) 세션·백킹 화면 위에 띄움
+  const banner = $("#audioBanner");
+  setInterval(() => {
+    const where = parseRoute()[0];
+    const show = document.visibilityState === "visible" && (where === "session" || where === "jam") && audioHealth().stalled;
+    banner.classList.toggle("hidden", !show);
+  }, 1000);
+  $("#audioFix").onclick = async () => {
+    $("#audioFix").disabled = true;
+    try {
+      await resetAudio();
+      const h = audioHealth();
+      toast(h.state === "running" ? "오디오를 다시 연결함 · 재생 버튼을 다시 누름" : "다시 연결하지 못함 · 앱을 완전히 닫았다 다시 열어야 함");
+    } finally { $("#audioFix").disabled = false; }
+  };
   if (!location.hash) history.replaceState(null, "", "#/");
   if (parseRoute()[0] === "session") history.replaceState(null, "", "#/");
   render();
@@ -1161,4 +1395,4 @@ async function boot() {
 boot();
 
 // 테스트에서 상태 확인용
-window.__basslab = { S, Store, Metro, version: APP_VERSION };
+window.__basslab = { S, Store, Metro, Ev, audioHealth, version: APP_VERSION };

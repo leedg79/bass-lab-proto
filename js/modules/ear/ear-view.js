@@ -17,9 +17,9 @@ const SETTINGS = {
     ["range", "음역", E.RANGE_NAMES, "all"],
     ["naturals", "음", [["all", "반음 포함 12음"], ["nat", "자연음 7음"]], "all"],
     ["ref", "기준음", [["c", "C(도) 먼저 들려주기"], ["none", "기준음 없이"]], "c"],
-    ["inst", "음색", INSTS, "bass"]
+    ["inst", "음색", INSTS, "guitar"]
   ],
-  interval: [["dir", "방향", E.DIRECTIONS, "up"], ["inst", "음색", INSTS, "bass"]],
+  interval: [["dir", "방향", E.DIRECTIONS, "up"], ["inst", "음색", INSTS, "guitar"]],
   melodic: [
     ["scale", "스케일", [["major", "메이저"], ["minor", "마이너"]], "major"],
     ["len", "음 개수", [["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"]], "4"],
@@ -124,7 +124,7 @@ export function makeEarTask(kind) {
       const t0 = ctx.currentTime + 0.08, out = masterOut(ctx);
       if (kind === "note") {
         let t = t0;
-        if (o.ref === "c") { playNote(inst(), inst() === "bass" ? 36 : 60, t, 1, { gain: 0.6, out }); t += 1.3; }
+        if (o.ref === "c") { playNote(inst(), 60, t, 1, { gain: 0.6, out }); t += 1.3; }
         playNote(inst(), q.midi, t, 1.6, { gain: 0.7, out });
       } else if (kind === "interval") {
         const [a, b] = q.notes, gap = slow ? 1.4 : 0.9;

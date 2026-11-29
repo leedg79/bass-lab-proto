@@ -52,9 +52,11 @@ export function mount(container, api) {
       </div>
       <div class="cycle-dots" id="rcDots">${Array.from({ length: R.DECK_SIZE }, () => "<i></i>").join("")}</div>
       <div class="timer-wrap"><div class="timer-track"><div id="rcBar"></div></div><div class="timer-text" id="rcTimer">0.0</div></div>
+      <div class="ctl-dock">
       <div class="nf-actions">
         <button class="btn primary wide" id="rcReveal" type="button">정답 확인</button>
         <button class="btn primary wide hidden" id="rcNext" type="button">다음 문제 →</button>
+      </div>
       </div>
       <div class="answer-area hidden" id="rcAnswer"></div>
       <div class="field inline-time">
@@ -68,16 +70,21 @@ export function mount(container, api) {
   const running = () => { const s = api.getActive(); return !!s && s.status === "running"; };
   const persist = () => save(s0.id, st);
 
+  const ev = api.eval;
+  // v2.10.0: 코드 구성음 평가는 실기기에서 인식이 안 돼 뺌(마이크 판정 없음)
+  const evalPrompt = () => {};
   function next() {
     if (!running()) return;
     st = R.next(st, api.elapsedMs());
     persist();
     draw();
+    evalPrompt();
   }
 
   function doReveal(timedOut) {
     const r = R.reveal(st, { timedOut });
     if (r.state === st) return;
+    if (ev) ev.end();
     st = r.state;
     persist();
     if (r.completedUnit) { api.addUnit(1); api.toast(`12문제 완료 · 이번 세션 ${st.decksDone}회`); }
@@ -141,7 +148,8 @@ export function mount(container, api) {
   };
 
   draw();
+  evalPrompt();
   tick();
   const timer = setInterval(tick, 100);
-  return () => clearInterval(timer);
+  return () => { clearInterval(timer); if (ev) ev.end(); };
 }

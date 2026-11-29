@@ -1,8 +1,10 @@
-// 장르별 컴핑(C5): 드럼·베이스 반주 위에 장르 리듬으로 코드 치기
+// 장르별 컴핑(C6, v2.12.0 재편): 장르별 백킹 묶음(장르 → 그 장르 진행 → 그 장르 리듬) 위에 장르 리듬으로 코드 치기
+// 진행: 패턴 기본 진행 하나 / 같은 장르 진행을 차례로
 // 화면: 코드표(지금 마디), 지금·다음 운지, 16칸 리듬표(↓ ↑ x, 강세), "시범 코드 소리" 켜기·끄기
 // 진행 2바퀴 = 완료 1회
 
-import { GENRES, compVoicings } from "./comping-core.js";
+import { GENRES, progVoicings, compProgs } from "./comping-core.js";
+import { PROGRESSIONS } from "../../audio/backing.js";
 import { startBacking, stopBacking, setBackingBpm, isBackingRunning, setPartLevel } from "../../audio/backing-player.js";
 import { chordBoxSvg } from "../../render/chordbox.js";
 import { KEY_LIST, keyName } from "../../theory/scales.js";
@@ -21,18 +23,20 @@ export function settingsHtml() {
       <label for="cmpBpm">BPM <b id="cmpBpmOut">${bpm}</b></label>
       <input id="cmpBpm" type="range" min="50" max="160" step="1" value="${bpm}">
     </div>
+    <div class="field" style="margin-top:14px"><label>진행</label>${segHtml("cmpPm", [["fixed", "패턴 기본 진행"], ["cycle", "같은 장르 진행 차례로"]], getSetting("cmp.progMode", "fixed"))}</div>
     <p class="muted small" style="margin:4px 0 0">장르마다 정해진 진행 위에서 드럼·베이스가 나오고, 리듬표대로 코드를 침. "시범 코드"를 켜면 앱이 먼저 쳐 줌. 진행 2바퀴 = 완료 1회. 주제를 여러 개 고르면 완료할 때마다 다음 장르</p>`;
 }
 export function bindSettings(root) {
-  bindPicker(root, "cmpKey");
+  bindPicker(root, "cmpKey"); bindPicker(root, "cmpPm");
   const r = root.querySelector("#cmpBpm");
   r.oninput = () => { root.querySelector("#cmpBpmOut").textContent = r.value; };
 }
 export function readSettings(root) {
   const key = Number(readSel(root, "cmpKey"));
   const bpm = Math.max(50, Math.min(160, Number(root.querySelector("#cmpBpm").value) || 80));
-  setSetting("cmp.key", key); setSetting("cmp.bpm", bpm);
-  return { key, bpm };
+  const progMode = readSel(root, "cmpPm") || "fixed";
+  setSetting("cmp.key", key); setSetting("cmp.bpm", bpm); setSetting("cmp.progMode", progMode);
+  return { key, bpm, progMode };
 }
 
 function gridHtml(pattern, step = -1) {
@@ -53,7 +57,15 @@ export function mount(container, api) {
   const genres = (s0.topics || []).filter(t => GENRES[t]);
   const list = genres.length ? genres : ["blues-shuffle"];
   let st = store.load(s0.id) || { n: 0, units: 0, demo: true, bpm: o.bpm || 80, key: pickKey(o.key ?? -1) };
-  let gid = list[st.n % list.length], g = GENRES[gid], plan = compVoicings(gid, st.key);
+  // 진행 차례로: 같은 패턴을 다시 할 때마다 그 장르의 다음 진행
+  const pickG = () => {
+    const id = list[st.n % list.length], base = GENRES[id];
+    if (o.progMode !== "cycle") return { id, g: base };
+    const ps = compProgs(base.genre);
+    const prog = ps.length ? ps[Math.floor(st.n / list.length) % ps.length] : base.prog;
+    return { id, g: { ...base, prog } };
+  };
+  let { id: gid, g } = pickG(), plan = progVoicings(g.prog, st.key, g.voicing);
   let bar = -1, beat = -1, loops = 0, playing = false;
 
   container.innerHTML = `
@@ -67,6 +79,7 @@ export function mount(container, api) {
       <div id="cmpGrid"></div>
       <p class="muted small" id="cmpTip"></p>
       <div class="jam-state muted small" id="cmpState">정지</div>
+      <div class="ctl-dock">
       <div class="nf-actions" style="margin-top:8px"><button class="btn primary wide" id="cmpPlay" type="button" data-autostart>반주 시작</button></div>
       <div class="btn-row" style="gap:8px;margin-top:8px"><button class="btn small" id="cmpDemo" type="button"></button></div>
       <div class="bf-controls"><div class="bpm-row">
@@ -74,13 +87,14 @@ export function mount(container, api) {
         <div class="bpm-val"><b id="cmpBpm">${st.bpm}</b><span>BPM</span></div>
         <button type="button" data-bpm="1">+1</button><button type="button" data-bpm="5">+5</button>
       </div></div>
+      </div>
     </div>`;
   const $ = s => container.querySelector(s);
   const running = () => { const s = api.getActive(); return !!s && s.status === "running"; };
   const persist = () => store.save(s0.id, st);
 
   function draw() {
-    $("#cmpTitle").textContent = `${g.name} · ${keyName(st.key, "major")} 키`;
+    $("#cmpTitle").textContent = `${g.name} · ${PROGRESSIONS[g.prog].name} · ${keyName(st.key, "major")} 키`;
     $("#cmpProg").textContent = `${loops}/2바퀴 · 완료 ${st.units}회`;
     $("#cmpChart").innerHTML = plan.bars.map((b, i) => `<div class="jam-bar ${i === bar ? "now" : ""}"><small>${i + 1}</small><b>${esc(b.name)}</b></div>`).join("");
     const cur = Math.max(0, bar), nxt = (cur + 1) % plan.bars.length;
@@ -102,7 +116,7 @@ export function mount(container, api) {
           bar = b;
           if (b === 0 && loop > 0) {
             loops++;
-            if (loops >= 2) { loops = 0; st = { ...st, units: st.units + 1, n: st.n + 1 }; api.addUnit(1); api.toast(`${g.name} 2바퀴 완료 · 이번 세션 ${st.units}회`); persist(); if (list.length > 1) { stop(); switchGenre(); return; } }
+            if (loops >= 2) { loops = 0; st = { ...st, units: st.units + 1, n: st.n + 1 }; api.addUnit(1); api.toast(`${g.name} 2바퀴 완료 · 이번 세션 ${st.units}회`); persist(); if (list.length > 1 || o.progMode === "cycle") { stop(); switchGenre(); return; } }
           }
           $("#cmpState").textContent = `${b + 1}마디 · ${plan.bars[b].name}`;
           draw();
@@ -113,8 +127,8 @@ export function mount(container, api) {
       playing = true; $("#cmpPlay").textContent = "멈춤";
     } catch (e) { api.toast("소리를 켤 수 없음: " + e.message); $("#cmpPlay").textContent = "반주 시작"; }
   }
-  function stop() { stopBacking(); playing = false; bar = -1; beat = -1; $("#cmpPlay").textContent = "반주 시작"; $("#cmpState").textContent = "정지"; draw(); }
-  function switchGenre() { gid = list[st.n % list.length]; g = GENRES[gid]; plan = compVoicings(gid, st.key); loops = 0; draw(); }
+  function stop() { stopBacking(); if (playing && api.eval) api.eval.end(); playing = false; bar = -1; beat = -1; $("#cmpPlay").textContent = "반주 시작"; $("#cmpState").textContent = "정지"; draw(); }
+  function switchGenre() { ({ id: gid, g } = pickG()); plan = progVoicings(g.prog, st.key, g.voicing); loops = 0; draw(); }
   $("#cmpPlay").onclick = () => (isBackingRunning() ? stop() : play());
   $("#cmpDemo").onclick = () => { st = { ...st, demo: !st.demo }; persist(); setPartLevel("comp", st.demo ? 0.6 : 0); draw(); };
   container.querySelector(".bf-controls").addEventListener("click", e => {

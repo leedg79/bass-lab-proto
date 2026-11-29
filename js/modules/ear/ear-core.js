@@ -8,8 +8,8 @@ export const noteName = pc => SPELLINGS[mod(pc)].join("/");
 export const midiName = m => `${SPELLINGS[mod(m)][0]}${Math.floor(m / 12) - 1}`;
 
 // ── E1 음 이름 ──
-export const RANGES = { low: [28, 40], mid: [40, 50], high: [50, 60], all: [28, 60] };   // E1~E2, E2~D3, D3~C4 (베이스 음역)
-export const RANGE_NAMES = [["low", "저음(4·3번 줄 영역)"], ["mid", "중음"], ["high", "고음(2·1번 줄 높은 자리)"], ["all", "전체"]];
+export const RANGES = { low: [40, 52], mid: [52, 64], high: [64, 76], all: [40, 76] };   // E2~E3, E3~E4, E4~E5
+export const RANGE_NAMES = [["low", "저음(6·5번 줄 영역)"], ["mid", "중음"], ["high", "고음(1·2번 줄 영역)"], ["all", "전체"]];
 const NATURAL = [0, 2, 4, 5, 7, 9, 11];
 
 export function notePrompt({ range = "all", naturals = false } = {}, rand = Math.random, avoid = null) {
@@ -51,7 +51,7 @@ export function intervalPrompt(topics, { dir = "up" } = {}, rand = Math.random, 
   let iv = pick(list, rand);
   if (avoid && list.length > 1) for (let i = 0; i < 5 && iv.id === avoid; i++) iv = pick(list, rand);
   const d = dir === "mix" ? pick(["up", "down", "harm"], rand) : dir;
-  const lo = 36 + Math.floor(rand() * (64 - 36 - iv.s));       // C2 ~ 위 음이 E4를 넘지 않게(베이스 음역 중심)
+  const lo = 45 + Math.floor(rand() * (72 - 45 - iv.s));       // A2 ~ 위 음이 C5를 넘지 않게
   const a = d === "down" ? lo + iv.s : lo, b = d === "down" ? lo : lo + iv.s;
   return { notes: [a, b], dir: d, answer: iv.id, interval: iv };
 }
