@@ -5,7 +5,7 @@ import { unlockAudio, getAudioContext, withTimeout } from "../../audio/context.j
 import { drum } from "../../audio/drums.js";
 import { masterOut } from "../../audio/sampler.js";
 import { openMic, listen, closeMic, micSupported, isMicOpen, listInputs, micInfo, setMonitor } from "../../audio/mic.js";
-import { floorFromNoise } from "../../audio/onset-core.js";
+import { floorFromNoise, ReleaseDetector } from "../../audio/onset-core.js";
 import { getSetting, setSetting } from "../../core/storage.js";
 import { esc, segHtml } from "../scales/common.js";
 
@@ -75,6 +75,8 @@ export function makeMic(container, P, api, { setState, running }) {
   }
   // 어택 듣기: 시작하면 끄는 함수 반환(시험용 입력이면 빈 함수)
   const hear = fn => (inject() ? () => {} : listen({ onOnset: fn }));
+  // 소리 끊김(음 길이 판정용): 고역 에너지가 짧은 시간에 크게 줄어드는 순간
+  const hearRelease = fn => { if (inject()) return () => {}; const det = new ReleaseDetector({ floor: opts().floor }); return listen({ onEnergy: (t, e) => { const d = det.push(t, e); if (d != null) fn(d); } }); };
   const latency = () => getSetting("tech.latency", 0.06);
 
   async function calibrate() {
@@ -163,7 +165,7 @@ export function makeMic(container, P, api, { setState, running }) {
   };
 
   function dispose() { jobs.cancel(); stopCheck(); if (meterTimer) clearInterval(meterTimer); if (!(api.eval && api.eval.isOn())) closeMic(); }
-  return { jobs, ensure, hear, latency, stopCheck, dispose, inject };
+  return { jobs, ensure, hear, hearRelease, latency, stopCheck, dispose, inject };
 }
 
 // 판정 결과 HTML(박자): tech-core judge 결과

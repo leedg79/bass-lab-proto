@@ -143,3 +143,46 @@ test("RHYTHM L0 크로매틱 스파이더: 한 손가락 한 프렛, 시작 프�
   assert.equal(G.drillById("TF-01").style, null);   // 리듬 모듈은 클릭만
   assert.ok(G.runPlan(G.drillById("CS-01"), x.build(1), 8, "c24").clicks.length > 0);
 });
+
+test("v1.2.0 RHYTHM 기계 훈련: 박 위치·음 길이 연습, 끊기 판정, 받아 적기 격자", async () => {
+  const G = await import("../js/modules/groove/groove-core.js");
+  // 박 위치: 레벨마다 격자(4·8·16·12칸), 지정 칸에만 음, 쉬는 칸은 쉼/고스트 두 가지
+  for (const [lvl, grid] of Object.entries(G.LEVEL_GRID)) {
+    const rest = G.positionDrills(lvl, [], "rest"), ghost = G.positionDrills(lvl, [], "ghost");
+    assert.ok(rest.length >= 8 && rest.length === ghost.length, lvl);
+    for (const x of rest) {
+      assert.deepEqual(G.validateDrill(x), [], x.id);
+      const b = x.build(), u = 48 / grid;
+      const hits = b.events.filter(e => !e.rest && !e.ghost).map(e => e.at / u);
+      const want = [...x.cells].map((c, i) => (c === "h" ? i : null)).filter(v => v != null);
+      assert.deepEqual(hits, want, x.id);
+    }
+    assert.ok(ghost.every(x => x.build().events.every(e => !e.rest)), lvl);
+  }
+  // 16비트 박 위치: 1·e·&·a 한 칸씩 4개 + 두 칸 6 + 세 칸 4 + 무작위 8
+  assert.equal(G.positionDrills("r3", ["one"]).length, 4);
+  assert.equal(G.positionDrills("r3").length, 22);
+  // 음 길이: 칸 문자열대로 길이, 끊는 칸마다 끊기 시각
+  for (const x of G.LENGTH_DRILLS) { assert.deepEqual(G.validateDrill(x), [], x.id); assert.equal(x.build().ticks % 48, 0, x.id); }
+  const st = G.drillById("NL8-6"), b = st.build();
+  assert.deepEqual(G.expectedCuts(st, b, 60).map(c => c.t), [0.5, 1.5, 2.5, 3.5]);
+  const m = G.matchCuts([{ t: 1 }, { t: 2 }, { t: 3 }], [1.05, 2.3, 2.95]);
+  assert.deepEqual(m.map(x => x.dt != null), [true, false, true]);
+  // 끊김 감지: 갑자기 끊으면 잡고 자연 감쇠는 안 잡음
+  const { detectReleases } = await import("../js/audio/onset-core.js");
+  const sr = 48000;
+  const tone = (dur, cut, decay) => { const n = Math.floor(dur * sr), x = new Float32Array(n); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5); for (let i = 0; i < n; i++) { const t = i / sr; let a = 0.3 * Math.exp(-t / decay); if (cut != null && t > cut) a *= Math.exp(-(t - cut) / 0.008); let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * 55 * h * t) / h; x[i] = a * v + rnd() * 1e-4; } return x; };
+  const d1 = detectReleases(tone(1.2, 0.5, 1.5), sr);
+  assert.equal(d1.length, 1); assert.ok(d1[0] > 0.5 && d1[0] < 0.56, String(d1));
+  assert.equal(detectReleases(tone(2.5, null, 0.8), sr).length, 0);
+  // 받아 적기: 레벨 격자대로 문제
+  const { beatQuestions, gridOf } = await import("../js/modules/groove/beat-view.js");
+  for (const lvl of ["r1", "r2", "r3", "r4"]) {
+    const qs = beatQuestions(lvl, []), g = gridOf(lvl);
+    assert.ok(qs.length >= 8, lvl);
+    assert.ok(qs.every(q => q.cells.every(c => Number.isInteger(c) && c >= 0 && c < g)), lvl);
+  }
+  // 레벨 재배치: 셋잇단 레벨엔 셋잇단·셔플만, 4비트 레벨엔 8분 이하 쪼개기 없음
+  for (const x of G.drillsFor("rhythm", "r1")) assert.ok(x.build().events.every(e => e.at % 12 === 0), x.id);
+  assert.ok(G.drillsFor("rhythm", "r4").every(x => ["triplet", "shuffle", "subdiv"].includes(x.topic)));
+});

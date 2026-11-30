@@ -941,3 +941,15 @@ span.pc-chip { cursor: default; }
 .bj-now { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 4px; }
 .bj-now b { font-size: 26px; color: var(--accent); }
 @media (max-width: 420px) { .bp-grid { grid-template-columns: repeat(8, 1fr); } .bb-grid { grid-template-columns: 1fr; } }
+/* v1.2.0 박 위치·음 길이 칸 표, 클릭 사다리 */
+.lv-cells { display: grid; gap: 3px; margin-top: 8px; }
+.lv-cells span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; border-radius: 6px; background: #1f1f25; border: 1px solid #33333b; }
+.lv-cells span b { font-size: 14px; min-height: 18px; color: var(--muted, #b3aca3); }
+.lv-cells span small { font-size: 10px; color: var(--muted, #b3aca3); }
+.lv-cells span.head { border-left: 2px solid #8a847c; }
+.lv-cells span.hit { background: #ffb547; border-color: #ffb547; }
+.lv-cells span.hit b, .lv-cells span.hit small { color: #141417; }
+.lv-cells span.ghost b { color: #f4efe8; }
+.lv-cells span.cut b { color: #f07070; }
+.lv-ladder { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #1f1f25; line-height: 1.6; }
+.lv-ladder b { color: #ffb547; }

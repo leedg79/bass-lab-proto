@@ -32,6 +32,42 @@ export class OnsetDetector {
   }
 }
 
+// 소리 끊김 감지(BASS LAB v1.2.0): 울리던 소리가 짧은 시간(약 30ms) 안에 크게(−14dB 이상) 줄면 "끊김"
+// 자연 감쇠(기타 음이 서서히 줄어듦)는 이렇게 빨리 줄지 않음. 끊긴 뒤에는 소리가 다시 커질 때까지 쉼
+export class ReleaseDetector {
+  constructor({ floor = 2e-6, window = 12, drop = 0.04, smooth = 0.4 } = {}) {
+    Object.assign(this, { floor, window, drop, smooth });
+    this.env = 0; this.hist = []; this.armed = false; this.low = 0;
+  }
+  setFloor(f) { this.floor = f; }
+  push(t, e) {
+    this.env = this.env * (1 - this.smooth) + e * this.smooth;
+    const env = this.env;
+    this.hist.push(env); if (this.hist.length > this.window) this.hist.shift();
+    const top = Math.max(...this.hist);
+    let hit = null;
+    if (!this.armed) {
+      this.low = Math.min(this.low, env);
+      if (env > this.floor * 6 && env > this.low * 6) { this.armed = true; }
+    } else if (top > this.floor * 6 && env < top * this.drop) {
+      hit = t; this.armed = false; this.low = env;
+    }
+    return hit;
+  }
+}
+export function detectReleases(samples, sampleRate, opts = {}, block = 128) {
+  const det = new ReleaseDetector(opts);
+  const out = [];
+  let last = 0;
+  for (let i = 0; i + block <= samples.length; i += block) {
+    const r = blockEnergy(samples.subarray(i, i + block), last);
+    last = r.last;
+    const hit = det.push(i / sampleRate, r.e);
+    if (hit != null) out.push(hit);
+  }
+  return out;
+}
+
 // 버퍼 전체를 블록 단위로 돌려 어택 시각 목록(테스트·오프라인용)
 export function detectOnsets(samples, sampleRate, opts = {}, block = 128) {
   const det = new OnsetDetector(opts);

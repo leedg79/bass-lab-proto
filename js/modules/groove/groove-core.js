@@ -67,7 +67,126 @@ const spiderDrill = ([id, topic, lv, name, str, , bpm, tip]) => {
 export const SPIDER_DRILLS = SPIDER.map(spiderDrill);
 export const LINE_DRILLS = LINES.map(r => lineDrill(r));
 export const USER_DRILLS = USER_LINES.map(r => lineDrill(r, { user: true }));
-export const ALL_DRILLS = [...SPIDER_DRILLS, ...RHYTHM_DRILLS, ...LINE_DRILLS, ...USER_DRILLS];
+// ── v1.2.0 RHYTHM 기계 훈련: 박 위치(지정한 칸에만 소리) · 음 길이(정해진 길이만큼 울리고 끊기) ──
+// 레벨 = 박 단위: r1 4비트(칸 = 4분) · r2 8비트(8분) · r3 16비트(16분) · r4 셋잇단(8분 셋잇단)
+export const LEVEL_GRID = { r1: 4, r2: 8, r3: 16, r4: 12 };
+export const GRID_LABELS = {
+  4: ["1", "2", "3", "4"],
+  8: ["1", "&", "2", "&", "3", "&", "4", "&"],
+  16: ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"],
+  12: ["1", "tri", "let", "2", "tri", "let", "3", "tri", "let", "4", "tri", "let"]
+};
+// 틱 길이 → 길이 토큰(붙임줄 +로 이음). 셋잇단 격자는 t(4틱) 단위
+export function durTok(L) {
+  const out = [];
+  if (L % 3 !== 0 || L % 12 === 4 || L % 12 === 8) {
+    let r = L;
+    while (r >= 12 && r % 4 === 0 && (r - 12) % 4 === 0 && r >= 12) { out.push("q"); r -= 12; }
+    while (r > 0) { out.push("t"); r -= 4; }
+    return out.join("+");
+  }
+  let r = L;
+  for (const [n, tk] of [[48, "w"], [24, "h"], [18, "q."], [12, "q"], [9, "e."], [6, "e"], [3, "s"]]) while (r >= n) { out.push(tk); r -= n; }
+  return out.join("+");
+}
+// 칸 문자열("x"/"." = 쉬는 칸, 그 밖 = 치는 칸, "r" = 끊기) → 라인 문자열
+//  박 위치: 치는 칸은 한 칸 길이, 쉬는 칸은 쉼표(또는 고스트)
+//  음 길이: 치는 칸부터 다음 치는 칸·끊기 칸까지 울림
+function cellsToTab(cells, grid, { mode, ghost = false }) {
+  const u = 48 / grid, toks = [];
+  if (mode === "pos") {
+    for (const c of cells) toks.push(/[x.]/.test(c) ? (ghost ? `3-0:${durTok(u)}m` : `-:${durTok(u)}`) : `3-0:${durTok(u)}`);
+    return toks.join(" ");
+  }
+  let i = 0;
+  while (i < cells.length) {
+    const c = cells[i];
+    let j = i + 1;
+    while (j < cells.length && cells[j] === ".") j++;
+    const L = (j - i) * u;
+    toks.push(c === "r" || c === "." ? `-:${durTok(L)}` : `3-0:${durTok(L)}`);
+    i = j;
+  }
+  return toks.join(" ");
+}
+const combos = (n, k) => { const out = []; const rec = (st, acc) => { if (acc.length === k) { out.push(acc); return; } for (let j = st; j < n; j++) rec(j + 1, [...acc, j]); }; rec(0, []); return out; };
+function seeded(seed) { let a = seed; return () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; }; }
+const POS_BPM = { 4: [60, 140], 8: [60, 140], 16: [55, 120], 12: [55, 120] };
+const TIP_POS = "지정한 칸에서만 소리를 냄. 오른손은 칸마다 계속 움직이고(쉬는 칸은 줄 위에서 헛손질 또는 고스트), 박 머리를 발로 셈";
+// [번호, 레벨, 주제, 이름, 칸 문자열, 격자]
+function positionRows() {
+  const rows = [];
+  for (const [lvl, grid] of Object.entries(LEVEL_GRID)) {
+    const lab = GRID_LABELS[grid];
+    if (grid === 4) {
+      [1, 2, 3].forEach(k => combos(4, k).forEach((set, n) => rows.push([`BP4-${k}${n + 1}`, lvl, ["", "one", "two", "three"][k], `${set.map(i => `${i + 1}박`).join("·")}`, [0, 1, 2, 3].map(i => (set.includes(i) ? "h" : "x")).join(""), grid])));
+      const rnd = seeded(4141);
+      for (let n = 1; n <= 4; n++) { let str; do { str = Array.from({ length: 8 }, () => (rnd() < 0.5 ? "h" : "x")).join(""); } while ((str.match(/h/g) || []).length < 3 || (str.match(/h/g) || []).length > 6 || str[0] === "x" && str[4] === "x"); rows.push([`BP4-R${n}`, lvl, "rand", `무작위 ${n} · 2마디`, str, grid]); }
+      continue;
+    }
+    const c = grid / 4, P = lab.slice(0, c);
+    for (let k = 1; k < c; k++) combos(c, k).forEach((set, n) => rows.push([`BP${grid}-${k}${n + 1}`, lvl, ["", "one", "two", "three"][k], `박마다 ${set.map(j => P[j]).join("·")}`, Array.from({ length: grid }, (_, i) => (set.includes(i % c) ? "h" : "x")).join(""), grid]));
+    const all = Array.from({ length: c - 1 }, (_, k) => combos(c, k + 1)).flat();
+    const rnd = seeded(20141 + grid);
+    for (let n = 1; n <= (grid === 16 ? 8 : grid === 8 ? 6 : 4); n++) {
+      const sets = []; while (sets.length < 4) { const x = all[Math.floor(rnd() * all.length)]; if (!sets.length || sets[sets.length - 1].join() !== x.join()) sets.push(x); }
+      rows.push([`BP${grid}-R${n}`, lvl, "rand", `박마다 다르게 ${n} · ${sets.map(x => x.map(j => P[j]).join("")).join(" / ")}`, sets.map(set => Array.from({ length: c }, (_, j) => (set.includes(j) ? "h" : "x")).join("")).join(""), grid]);
+    }
+  }
+  return rows;
+}
+// 음 길이: h = 치기, . = 울림 유지, r = 왼손을 풀어 끊기
+export const LENGTH_ROWS = [
+  ["NL4-1", "r1", "온음표", "h...", 4], ["NL4-2", "r1", "2분 + 2분", "h.h.", 4], ["NL4-3", "r1", "2분 + 4분 + 4분", "h.hh", 4], ["NL4-4", "r1", "점2분 + 4분", "h..h", 4],
+  ["NL4-5", "r1", "4분 + 2분 + 4분", "hh.h", 4], ["NL4-6", "r1", "2분 + 2분 쉼표", "h.r.", 4], ["NL4-7", "r1", "4분 + 4분 쉼표 반복", "hrhr", 4], ["NL4-8", "r1", "점2분 + 끊기", "h..r", 4],
+  ["NL8-1", "r2", "점4분 + 8분", "h..hh..h", 8], ["NL8-2", "r2", "8분 + 점4분", "hh..hh..", 8], ["NL8-3", "r2", "4분 + 8분 8분", "h.hhh.hh", 8], ["NL8-4", "r2", "8분 쉼표로 시작", "rh.hrh.h", 8],
+  ["NL8-5", "r2", "붙임줄로 박 넘기기", "h.hh..h.", 8], ["NL8-6", "r2", "8분 스타카토", "hrhrhrhr", 8], ["NL8-7", "r2", "4분 + 4분 쉼표", "h.r.h.r.", 8], ["NL8-8", "r2", "2분 + 8분 8분 끊기", "h...hhr.", 8],
+  ["NL16-1", "r3", "점8분 + 16분", "h..hh..hh..hh..h", 16], ["NL16-2", "r3", "16분 + 점8분", "hh..hh..hh..hh..", 16], ["NL16-3", "r3", "16분 + 8분 + 16분", "hh.hhh.hhh.hhh.h", 16], ["NL16-4", "r3", "16분 쉼표로 시작", "rhhhrhhhrhhhrhhh", 16],
+  ["NL16-5", "r3", "16분 스타카토(8분 자리)", "hrhrhrhrhrhrhrhr", 16], ["NL16-6", "r3", "4분 길게 + 16분 짧게", "h...hhr.h...hhr.", 16], ["NL16-7", "r3", "점8분 + 16분 쉼표", "h..rh..rh..rh..r", 16], ["NL16-8", "r3", "붙임줄 당김", "h..h....h..h....", 16],
+  ["NL12-1", "r4", "셔플(4분 셋잇단 + 8분 셋잇단)", "h.hh.hh.hh.h", 12], ["NL12-2", "r4", "셋잇단 첫 음 짧게", "hrhhrhhrhhrh", 12], ["NL12-3", "r4", "박마다 4분음표", "h..h..h..h..", 12],
+  ["NL12-4", "r4", "4분 셋잇단(2박에 3개)", "h.h.h.h.h.h.", 12], ["NL12-5", "r4", "셋잇단 쉼표로 시작", "rhhrhhrhhrhh", 12], ["NL12-6", "r4", "4분 + 4분 쉼표", "h..r..h..r..", 12]
+];
+const TIP_LEN = "친 뒤 표시된 길이만큼 울리고 쉼표 자리에서 왼손 힘을 빼 정확히 끊음(판정은 끊는 순간도 봄)";
+const genDrill = (id, lvl, topic, name, tab, grid, extra = {}) => {
+  const built = parseTab(tab);
+  const b = POS_BPM[grid];
+  return { id, kind: "time", mod: "rhythm", level: lvl, topic, lv: 1, name, tip: extra.tip || TIP_POS, feel: "straight", style: null, bpm: { start: b[0], target: b[1] }, keyDefault: null, transposable: false, bars: built.bars, grid, gen: true, build: () => built, ...extra };
+};
+export const POSITION_DRILLS = positionRows().flatMap(([id, lvl, topic, name, cells, grid]) => [
+  genDrill(id, lvl, topic, name, cellsToTab(cells, grid, { mode: "pos" }), grid, { cells, fill: "rest" }),
+  genDrill(`${id}g`, lvl, topic, `${name} (쉬는 칸 고스트)`, cellsToTab(cells, grid, { mode: "pos", ghost: true }), grid, { cells, fill: "ghost" })
+]);
+export const LENGTH_DRILLS = LENGTH_ROWS.map(([id, lvl, name, cells, grid]) => genDrill(id, lvl, "length", name, cellsToTab(cells, grid, { mode: "len" }), grid, { cells, tip: TIP_LEN, cuts: true }));
+export const POSITION_TOPICS = { one: "한 칸", two: "두 칸 조합", three: "세 칸 조합", rand: "박마다 무작위" };
+export function positionDrills(level, topics = [], fill = "rest") {
+  const all = POSITION_DRILLS.filter(x => x.level === level && x.fill === (fill === "ghost" ? "ghost" : "rest"));
+  const t = (topics || []).filter(x => all.some(e => e.topic === x));
+  return t.length ? all.filter(e => t.includes(e.topic)) : all;
+}
+export const lengthDrills = level => LENGTH_DRILLS.filter(x => x.level === level);
+
+// 끊어야 할 순간(초, 첫 박 기준): 소리 나는 음 바로 뒤에 오는 쉼표의 시작
+export function expectedCuts(x, built, bpm, loops = 1) {
+  const spb = 60 / bpm, out = [];
+  for (let l = 0; l < loops; l++) built.events.forEach((e, idx) => {
+    const prev = built.events[idx - 1];
+    if (!e.rest || !prev || prev.rest || prev.ghost) return;
+    out.push({ t: feelBeat((l * built.ticks + e.at) / 12, x.feel) * spb, idx, loop: l });
+  });
+  return out;
+}
+// 끊기 판정: 끊어야 할 순간마다 [−70ms, +120ms] 안에 소리가 끊겼는지(끊는 동작은 조금 늦게 잡히는 편)
+export function matchCuts(cuts, drops, early = 0.07, late = 0.12) {
+  const used = new Set();
+  return cuts.map(c => {
+    let best = -1, bd = Infinity;
+    (drops || []).forEach((d, j) => { const dt = d - c.t; if (!used.has(j) && dt >= -early && dt <= late && Math.abs(dt) < bd) { bd = Math.abs(dt); best = j; } });
+    if (best >= 0) used.add(best);
+    return { ...c, dt: best >= 0 ? drops[best] - c.t : null };
+  });
+}
+
+export const ALL_DRILLS = [...SPIDER_DRILLS, ...RHYTHM_DRILLS, ...LINE_DRILLS, ...USER_DRILLS, ...POSITION_DRILLS, ...LENGTH_DRILLS];
 export const drillById = id => ALL_DRILLS.find(x => x.id === id) || null;
 
 // BASSLINE: 진행 × 패턴 → 라인
@@ -89,7 +208,7 @@ export function userDrill(u, m = "groove") {
 
 // 레벨·주제로 고르기(쉬운 것부터)
 export function drillsFor(m, level, topics = []) {
-  const all = ALL_DRILLS.filter(x => x.mod === m && x.level === level && !x.user);
+  const all = ALL_DRILLS.filter(x => x.mod === m && x.level === level && !x.user && !x.gen);
   const t = (topics || []).filter(x => all.some(e => e.topic === x));
   return (t.length ? all.filter(e => t.includes(e.topic)) : all).slice().sort((a, b) => a.lv - b.lv);
 }

@@ -19,8 +19,9 @@ export const COURSES = {
     I("rhythm", "r0", "physical", ["spider"], "크로매틱 스파이더", "1-2-3-4, 한 손가락 한 프렛 · 5프렛부터 권장"),
     I("notes", "n1", "note-finder", [], "개방현 ~ 5프렛 음 찾기", "4현, 음 이름 보고 위치"),
     I("rhythm", "r1", "rhythm-loop", ["quarter"], "4분·2분 박자 유지", "클릭에 맞춰 같은 길이로"),
-    I("rhythm", "r1", "metronome-challenge", ["quarter", "eighth"], "메트로놈 챌린지", "클릭을 줄여 가며 판정"),
-    I("rhythm", "r1", "beat-placement", [], "박 자리 찾기", "듣고 음이 시작하는 칸 고르기"),
+    I("rhythm", "r1", "beat-position", ["one", "two"], "지정 박에 치기", "4분 칸 중 정한 박에만 소리"),
+    I("rhythm", "r1", "metronome-challenge", ["quarter"], "클릭 사다리", "통과할 때마다 클릭이 줄어듦"),
+    I("rhythm", "r1", "beat-placement", [], "받아 적기 4분", "듣고 음이 시작하는 박 고르기"),
     I("groove", "g1", "groove-practice", [], "근음 4분 그루브", "록·팝·블루스 드럼 위 근음"),
     I("bassline", "bl1", "chord-root", [], "한 코드 근음", "4분·2분·8분 근음"),
     I("slap", "s1", "slap-drill", [], "엄지 슬랩", "4·3번 줄 엄지, 박 판정")
@@ -28,7 +29,8 @@ export const COURSES = {
   2: [
     I("notes", "n2", "note-finder", [], "자연음 · 무작위 줄", "12프렛까지"),
     I("rhythm", "r2", "rhythm-loop", [], "8분 리듬", "8분 조합·쉼표·지속음"),
-    I("rhythm", "r2", "rest-sustain", [], "쉼표·지속음", "끊을 곳과 울릴 곳"),
+    I("rhythm", "r2", "note-length", [], "음 길이 8분", "울릴 길이와 끊을 곳(끊기 판정)"),
+    I("rhythm", "r2", "beat-position", ["one", "rand"], "앞박·뒷박 지정", "8분 칸 중 정한 자리에만"),
     I("rhythm", "r2", "rhythm-reading", [], "리듬 읽기 8분", "악보 보고 바로 치기"),
     I("groove", "g2", "groove-practice", [], "근음·5도·옥타브 8분 그루브", "펌핑·옥타브·근음–5음"),
     I("rhythm", "r0", "physical", ["order", "finger", "pick"], "손가락 독립 · 오른손", "1-3-2-4 순서 바꾸기, 핑거 교대·레이킹, 피크"),
@@ -38,7 +40,8 @@ export const COURSES = {
   3: [
     I("rhythm", "r0", "physical", ["shift", "skip"], "포지션 이동 · 줄 건너뛰기", "16분까지"),
     I("notes", "n3", "note-finder", [], "♯·♭ 포함 전체", "4현 모두, 12음"),
-    I("rhythm", "r3", "metronome-challenge", [], "16분 메트로놈 챌린지", "16분·점8분+16분, 클릭 줄이기"),
+    I("rhythm", "r3", "beat-position", ["one", "two", "rand"], "16분 쪼개기", "1·e·&·a 중 정한 칸에만"),
+    I("rhythm", "r3", "metronome-challenge", [], "16분 클릭 사다리", "16분·점8분+16분, 클릭이 점점 줄어듦"),
     I("rhythm", "r3", "rhythm-reading", [], "리듬 읽기 16분", ""),
     I("groove", "g3", "groove-practice", [], "펜타토닉·연결음 그루브", "모타운·부기·블루스"),
     I("groove", "g3", "groove-variation", [], "그루브 변형", "단순하게·접근음·옥타브·앞당기기"),
@@ -49,8 +52,9 @@ export const COURSES = {
   ],
   4: [
     I("notes", "n4", "note-finder", [], "옥타브 찾기", "다른 줄·옥타브에서 같은 음"),
-    I("rhythm", "r4", "rhythm-loop", ["sync", "anticip"], "싱코페이션·당김음", ""),
-    I("rhythm", "r4", "rest-sustain", [], "타이·쉬고 들어가기", ""),
+    I("rhythm", "r2", "rhythm-loop", ["sync", "anticip"], "싱코페이션·당김음", ""),
+    I("rhythm", "r4", "rhythm-loop", ["shuffle", "triplet"], "셔플·셋잇단", ""),
+    I("rhythm", "r4", "note-length", [], "셋잇단 음 길이", "셔플·4분 셋잇단 길이와 끊기"),
     I("groove", "g4", "groove-practice", ["funk", "rnb"], "펑크·R&B 그루브", "16분 고스트·싱코페이션"),
     I("groove", "g4", "groove-practice", ["reggae", "disco"], "레게·디스코 그루브", "원 드롭·옥타브 디스코"),
     I("groove", "gt", "ghost-note", [], "고스트 노트", "16분 고스트 채우기"),

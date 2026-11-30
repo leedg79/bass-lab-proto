@@ -1,4 +1,5 @@
-// RHYTHM Beat Placement: 한 마디 리듬을 듣고 16분 칸(1 e & a …)에서 음이 시작하는 자리를 고름
+// RHYTHM 받아 적기(Beat Placement): 한 마디 리듬을 듣고 음이 시작하는 칸을 고름
+// v1.2.0: 칸은 레벨의 박 단위(L1 4분 4칸 · L2 8분 8칸 · L3 16분 16칸 · L4 셋잇단 12칸)
 // 확인하면 맞은 칸·틀린 칸과 악보를 보여 줌. 10문제 = 완료 1회
 import * as G from "./groove-core.js";
 import { playGroove, stopGroove } from "../../audio/groove-player.js";
@@ -7,17 +8,19 @@ import { scoreSvg } from "../../render/score.js";
 import { esc, makeStore } from "../scales/common.js";
 
 const UNIT = 10;
-const LABEL = ["1", "e", "&", "a", "2", "e", "&", "a", "3", "e", "&", "a", "4", "e", "&", "a"];
+export const gridOf = level => G.LEVEL_GRID[level] || 16;
 
-// 한 마디 문제 후보: 16분 격자에 맞는 RHYTHM 패턴의 마디들
+// 한 마디 문제 후보: 레벨 격자에 맞는 RHYTHM 패턴(+ 박 위치 연습)의 마디들
 export function beatQuestions(level, topics) {
   const out = [];
-  for (const x of G.drillsFor("rhythm", level, topics)) {
+  const grid = gridOf(level), u = 48 / grid;
+  const pool = [...G.drillsFor("rhythm", level, topics), ...G.positionDrills(level, [], "rest")];
+  for (const x of pool) {
     const b = x.build();
-    if (b.events.some(e => e.at % 3 !== 0 || e.dur % 3 !== 0)) continue;
+    if (b.events.some(e => e.at % u !== 0 || e.dur % u !== 0)) continue;
     for (let bar = 0; bar < b.bars; bar++) {
       const evs = b.events.filter(e => e.at >= bar * 48 && e.at < bar * 48 + 48);
-      const on = evs.filter(e => !e.rest && !e.h && !e.p).map(e => (e.at - bar * 48) / 3);
+      const on = evs.filter(e => !e.rest && !e.h && !e.p).map(e => (e.at - bar * 48) / u);
       if (!on.length) continue;
       out.push({ id: `${x.id}#${bar + 1}`, name: x.name, x, bar, cells: [...new Set(on)].sort((a, c) => a - c), events: evs.map(e => ({ ...e, at: e.at - bar * 48 })) });
     }
@@ -27,12 +30,13 @@ export function beatQuestions(level, topics) {
 
 const bindSettings = () => {};
 const readSettings = () => ({});
-function settingsHtml() { return `<p class="muted small" style="margin:0">한 마디 리듬을 듣고 음이 시작하는 16분 칸을 고름. 듣기는 몇 번이든 가능. ${UNIT}문제 = 완료 1회</p>`; }
+function settingsHtml() { return `<p class="muted small" style="margin:0">한 마디 리듬을 소리로만 듣고 음이 시작하는 칸을 고름(L1 4분 · L2 8분 · L3 16분 · L4 셋잇단 칸). 듣기는 몇 번이든 가능. ${UNIT}문제 = 완료 1회</p>`; }
 
 function mount(container, api) {
   const s0 = api.getActive();
   const store = makeStore("basslab:beat");
   const qs = beatQuestions(s0.level, s0.topics);
+  const grid = gridOf(s0.level), LABEL = G.GRID_LABELS[grid], per = grid / 4;
   let st = store.load(s0.id) || { n: 0, done: 0, right: 0, units: 0, pick: [], checked: false, order: null, bpm: 70 };
   if (!st.order || st.order.some(id => !qs.some(q => q.id === id))) {
     const ids = qs.map(q => q.id); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
@@ -70,8 +74,9 @@ function mount(container, api) {
     $("#bpGrid").innerHTML = LABEL.map((l, i) => {
       let cls = pick.has(i) ? "on" : "";
       if (st.checked) cls = ans.has(i) && pick.has(i) ? "ok" : ans.has(i) ? "miss" : pick.has(i) ? "bad" : "";
-      return `<button type="button" data-i="${i}" class="${cls} ${i % 4 === 0 ? "bp-head" : ""}">${l}</button>`;
+      return `<button type="button" data-i="${i}" class="${cls} ${i % per === 0 ? "bp-head" : ""}">${l}</button>`;
     }).join("");
+    $("#bpGrid").style.gridTemplateColumns = `repeat(${grid},minmax(0,1fr))`;
     const sc = $("#bpScore");
     sc.classList.toggle("hidden", !st.checked);
     if (st.checked) scoreSvg(sc, c.events, { ticks: 48 });
@@ -93,7 +98,7 @@ function mount(container, api) {
     st = { ...st, checked: true, done: st.done + 1, right: st.right + (ok ? 1 : 0) };
     if (st.done % UNIT === 0) { st.units += 1; api.addUnit(1); api.toast(`${UNIT}문제 · 완료 ${st.units}회`); }
     if (api.eval && api.eval.report) api.eval.report({ label: `박 자리 · ${c.name}`, kind: "timing", ok, score: ok ? 1 : 0, timeMs: null, meanMs: null, mistakes: ok ? [] : ["음이 시작하는 칸이 다름"] });
-    $("#bpState").textContent = ok ? "맞음" : `틀림 · 정답 ${c.cells.map(i => `${Math.floor(i / 4) + 1}박${LABEL[i].match(/\d/) ? "" : ` ${LABEL[i]}`}`).join(", ")}`;
+    $("#bpState").textContent = ok ? "맞음" : `틀림 · 정답 ${c.cells.map(i => `${Math.floor(i / per) + 1}박${LABEL[i].match(/\d/) ? "" : ` ${LABEL[i]}`}`).join(", ")}`;
     persist(); draw();
   }
   container.addEventListener("click", e => {

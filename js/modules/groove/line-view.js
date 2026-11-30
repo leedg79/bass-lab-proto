@@ -26,7 +26,10 @@ const MODE_NAMES = { along: "같이 치기", alone: "혼자 치기", judge: "판
 const KEY_LIST = ["E", "F", "F#", "G", "Ab", "A", "Bb", "B", "C", "C#", "D", "Eb"];
 const LV = ["", "기초", "보통", "어려움", "도전"];
 
-// cfg: { id, mod, pool(s0)→drills, modes[], defMode, reading, variation, drumsOnly, mine, unit(통과 수) }
+// cfg: { id, mod, pool(s0)→drills, modes[], defMode, reading, variation, drumsOnly, mine, unit(통과 수),
+//        fill(박 위치: 쉬는 칸 쉼/고스트 설정), clickLadder(통과하면 클릭을 한 단계 줄임) }
+const LADDER = ["beat", "c24", "c1", "cbar2", "drop", "drop4"];
+const FILLS = [["rest", "쉼(소리 없이 손만 움직임)"], ["ghost", "고스트(왼손 뮤트로 툭)"]];
 export function makeLineTask(cfg) {
   const store = makeStore(`basslab:line-${cfg.id}`);
   const P = `lv${cfg.id.replace(/[^a-z0-9]/gi, "")}`;
@@ -43,13 +46,14 @@ export function makeLineTask(cfg) {
       <label class="tq-mon" style="margin:0 0 12px"><input type="checkbox" id="${P}NoMic" ${noMic() ? "checked" : ""}> 마이크 없이 연습(판정·마이크 화면 숨김, 모든 과제에 적용)</label>
       <div class="field"><label>연습 방식</label>${segHtml(`${P}Mode`, ms.map(m => [m, MODE_NAMES[m]]), ms.includes(cur) ? cur : ms[0])}
         <p class="muted small" style="margin:6px 0 0">같이 치기는 시범 베이스와 함께, 혼자 치기는 클릭·반주만. 판정은 마이크(또는 NUX·iRig 같은 입력 장치)로 친 소리의 시작점을 박과 비교하고 통과하면 BPM을 올림. 세션 중에도 바꿀 수 있음</p></div>
+      ${cfg.fill ? `<div class="field" style="margin-top:14px"><label>쉬는 칸</label>${segHtml(`${P}Fill`, FILLS, getSetting(sk("fill"), "rest"))}</div>` : ""}
       <div class="field" style="margin-top:14px"><label>시작 BPM</label>${segHtml(`${P}Start`, [["rec", "권장 시작 BPM"], ["best", "내 최고 기록부터"]], getSetting("line.start", "rec"))}</div>
       <div class="field" style="margin-top:14px"><label>판정 통과할 때마다 올릴 BPM</label>${segHtml(`${P}Step`, STEPS, String(getSetting("line.step", 4)))}</div>
       <div class="field" style="margin-top:14px"><label>한 번 칠 길이</label>${segHtml(`${P}Run`, RUNS, String(getSetting(sk("run"), 8)))}</div>
       <div class="field" style="margin-top:14px"><label>순서</label>${segHtml(`${P}Order`, [["seq", "쉬운 것부터"], ["rand", "무작위"]], getSetting(sk("order"), cfg.reading ? "rand" : "seq"))}</div>
       <p class="muted small" style="margin:4px 0 0">${cfg.reading ? `한 문제를 끝까지 치면 1문제, ${UNIT}문제 = 완료 1회` : `끝까지 1번(판정은 통과 1번) = 통과 1회, ${UNIT}회 = 완료 1회`}. 판정은 이어폰을 끼면 클릭이 마이크에 섞이지 않아 정확함. 처음 한 번 "박자 보정"으로 기기 지연을 빼 둠</p>`;
   }
-  const ids = [`${P}Mode`, `${P}Start`, `${P}Step`, `${P}Run`, `${P}Order`];
+  const ids = [`${P}Mode`, `${P}Start`, `${P}Step`, `${P}Run`, `${P}Order`, `${P}Fill`];
   function bindSettings(root) { ids.forEach(id => bindPicker(root, id)); }
   function readSettings(root) {
     const nm = root.querySelector(`#${P}NoMic`);
@@ -58,6 +62,7 @@ export function makeLineTask(cfg) {
       mode: readSel(root, `${P}Mode`, "v") || cfg.defMode || modesNow()[0], start: readSel(root, `${P}Start`, "v") || "rec",
       step: Number(readSel(root, `${P}Step`, "v") || 4), run: Number(readSel(root, `${P}Run`, "v") || 8), order: readSel(root, `${P}Order`, "v") || "seq"
     };
+    if (cfg.fill) { o.fill = readSel(root, `${P}Fill`, "v") || "rest"; setSetting(sk("fill"), o.fill); }
     setSetting(sk("mode"), o.mode); setSetting("line.start", o.start); setSetting("line.step", o.step); setSetting(sk("run"), o.run); setSetting(sk("order"), o.order);
     return o;
   }
@@ -88,6 +93,8 @@ export function makeLineTask(cfg) {
         <div class="rh-head"><b id="${P}Name"></b><small id="${P}Topic" class="muted"></small></div>
         <div class="lv-chords" id="${P}Chords"></div>
         <div class="score-wrap" id="${P}Score"></div>
+        <div id="${P}Cells"></div>
+        <p class="small lv-ladder hidden" id="${P}Ladder"></p>
         <div id="${P}Map"></div>
         <p class="small rh-tip" id="${P}Tip"></p>
         <div class="tq-bpm"><div><b id="${P}Bpm">-</b><span>BPM</span></div><small id="${P}Best" class="muted"></small></div>
@@ -182,6 +189,27 @@ export function makeLineTask(cfg) {
       if (x.feel === "shuffle" || x.feel === "swing") el.insertAdjacentHTML("afterbegin", `<div class="muted small">${x.feel === "swing" ? "Swing" : "Shuffle"} (♪♪ = ♩♪ 셋잇단)</div>`);
       if (grades) for (const [idx, g] of Object.entries(grades)) el.querySelectorAll(`[data-ev="${idx}"]`).forEach(n => n.classList.add(`j-${g}`));
     }
+    // 박 위치·음 길이: 칸 표(치는 칸 = 채움, 끊는 칸 = ∅)
+    function drawCells() {
+      const el = $(`#${P}Cells`);
+      if (!x.cells) { el.innerHTML = ""; return; }
+      const lab = G.GRID_LABELS[x.grid], per = x.grid / 4;
+      const rows = [];
+      for (let b = 0; b < x.cells.length / x.grid; b++) {
+        rows.push(`<div class="lv-cells" style="grid-template-columns:repeat(${x.grid},minmax(0,1fr))">${lab.map((l, k) => {
+          const c = x.cells[b * x.grid + k];
+          const cls = c === "h" ? (x.fill === "ghost" && c === "x" ? "" : "hit") : c === "r" ? "cut" : c === "x" && x.fill === "ghost" ? "ghost" : "";
+          return `<span class="${cls} ${k % per === 0 ? "head" : ""}"><b>${c === "h" ? "●" : c === "r" ? "∅" : c === "x" && x.fill === "ghost" ? "x" : c === "." ? "—" : ""}</b><small>${l}</small></span>`;
+        }).join("")}</div>`);
+      }
+      el.innerHTML = rows.join("") + `<p class="muted small" style="margin:4px 0 0">${x.cuts ? "● 치기 · — 울림 유지 · ∅ 왼손을 풀어 끊기" : `● 치는 칸 · ${x.fill === "ghost" ? "x 고스트(왼손 뮤트로 툭)" : "빈칸은 소리 없이 손만"}`}</p>`;
+    }
+    function drawLadder() {
+      const el = $(`#${P}Ladder`);
+      if (!cfg.clickLadder || x.style) { el.classList.add("hidden"); return; }
+      el.classList.remove("hidden");
+      el.innerHTML = `클릭 사다리: ${LADDER.map(m => (m === st.click ? `<b>${esc(G.CLICK_MODES[m].name)}</b>` : esc(G.CLICK_MODES[m].name))).join(" → ")}<br><span class="muted">${st.mode === "judge" ? "판정을 통과하면 다음 단계로, 2번 연속 실패하면 한 단계 앞으로" : `끝까지 ${UNIT}번 치면 다음 단계로`}</span>`;
+    }
     function drawChords() {
       const el = $(`#${P}Chords`);
       const cs = built.chords || [];
@@ -203,6 +231,7 @@ export function makeLineTask(cfg) {
       $(`#${P}Best`).textContent = [best ? `판정 최고 ${best}` : "", fb ? `혼자 연습 최고 ${fb}` : "", Math.max(best, fb) >= x.bpm.target ? "목표 달성" : `목표 ${x.bpm.target} BPM`].filter(Boolean).join(" · ");
       const judge = st.mode === "judge";
       $(`#${P}MicBox`).classList.toggle("hidden", !judge);
+      drawLadder();
       $(`#${P}Go`).textContent = judge ? "판정 시작 (준비 4박 뒤 연주)" : cfg.reading ? "치기 시작 (준비 4박)" : `${MODE_NAMES[st.mode]} 시작 (준비 4박 · 반복)`;
     }
     function drawResult() {
@@ -216,11 +245,12 @@ export function makeLineTask(cfg) {
           (r.suggest && cur < 200 ? `<button class="btn small primary" id="${P}Up" type="button" style="margin-top:8px">+${step} BPM으로 올리기 (${cur} → ${Math.min(200, cur + step)})</button>` : "");
         return;
       }
-      el.innerHTML = judgeHtml(r) + timeHtml(r.time, r.bpm, r.clickName || "") + `<p class="muted small" style="margin:4px 0 0">${esc(r.next)}</p>`;
+      const cutLine = r.cuts && r.cuts.total ? `<p class="small" style="margin:4px 0 0">끊기 ${r.cuts.hit}/${r.cuts.total}곳 제때 끊음${r.cuts.hit >= Math.ceil(r.cuts.total * 0.7) ? "" : " · 70% 이상이어야 통과"}</p>` : "";
+      el.innerHTML = judgeHtml(r) + cutLine + timeHtml(r.time, r.bpm, r.clickName || "") + `<p class="muted small" style="margin:4px 0 0">${esc(r.next)}</p>`;
     }
     function drawAll() {
       if (!x) return;
-      drawControls(); drawHead(); drawChords(); drawMap();
+      drawControls(); drawHead(); drawChords(); drawMap(); drawCells();
       drawScore(st.last && st.last.id === x.id && !st.last.free ? st.last.grades : null);
       drawResult();
     }
@@ -236,6 +266,24 @@ export function makeLineTask(cfg) {
     function countPass(entry) {
       const pass = entry.free ? true : entry.pass;
       let L2 = lad();
+      // 클릭 사다리: BPM은 그대로, 클릭을 한 단계씩 줄임
+      if (cfg.clickLadder && !x.style) {
+        const i = Math.max(0, LADDER.indexOf(st.click));
+        const fails = pass ? 0 : (st.ladFails || 0) + 1;
+        let to = i;
+        if (entry.free) { const k = lkey(), n = ((st.free || {})[k] || 0) + 1; st = { ...st, free: { ...(st.free || {}), [k]: n } }; if (n >= UNIT) { to = Math.min(LADDER.length - 1, i + 1); st = { ...st, free: { ...st.free, [k]: 0 } }; } }
+        else if (pass) to = Math.min(LADDER.length - 1, i + 1);
+        else if (fails >= 2) to = Math.max(0, i - 1);
+        const moved = to !== i;
+        const nextName = G.CLICK_MODES[LADDER[to]].name;
+        const next = moved ? (to > i ? `다음 단계: ${nextName}` : `한 단계 앞으로: ${nextName}`) : entry.free ? `이 단계에서 ${(st.free || {})[lkey()]}/${UNIT}번` : pass ? "마지막 단계 통과 · BPM을 올려 봄" : "같은 단계로 한 번 더";
+        if (pass && !entry.free) { const b = bestAll(); if (!b[bestKey()] || b[bestKey()] < entry.bpm) { b[bestKey()] = entry.bpm; setSetting("line.best", b); } }
+        st = { ...st, click: LADDER[to], ladFails: moved ? 0 : fails, last: { ...entry, id: x.id, next, suggest: false } };
+        if (pass) { st.passes += 1; if (st.passes % UNIT === 0) { st.units += 1; api.addUnit(1); api.toast(`통과 ${UNIT}회 · 완료 ${st.units}회`); } }
+        if (moved) api.toast(next);
+        persist();
+        return;
+      }
       if (!entry.free) {
         L2 = T.ladder(lad(), pass, o.step || 4);
         if (pass) { const b = bestAll(); if (!b[bestKey()] || b[bestKey()] < entry.bpm) { b[bestKey()] = entry.bpm; setSetting("line.best", b); } }
@@ -282,8 +330,9 @@ export function makeLineTask(cfg) {
       try {
         const L = lad(), bpm = L.bpm;
         const pl = plan();
-        const onsets = [];
+        const onsets = [], drops = [];
         if (judge) jobs.stops.push(mic.hear(t => onsets.push(t)));
+        if (judge && x.cuts && mic.hearRelease) jobs.stops.push(mic.hearRelease(t => drops.push(t)));
         const loop = !judge && !cfg.reading;
         const loopBeats = pl.line.ticks / 12;
         jobs.stops.push(() => { stopGroove(); if (ev) ev.end(); showBeat(-99); markChord(-1); });
@@ -316,7 +365,18 @@ export function makeLineTask(cfg) {
         const latency = mic.latency();
         const detected = mic.inject() ? mic.inject()(expected, { bpm, latency }) : onsets.map(t => t - latency - r.start);
         const res = T.judge(expected, detected);
-        const entry = { bpm, pass: res.pass, hitRate: res.hitRate, hits: res.hits, required: res.required, misses: res.misses, extras: res.extras, allowedExtras: res.allowedExtras, meanMs: res.meanMs, signedMs: res.signedMs, within: res.within, grades: T.gradeByIndex(res), time: G.analyzeTime(res, pl.sections, bpm), clickName: x.style ? (st.click === "beat" ? "반주 계속" : "반주 있음") : clickName() };
+        // 음 길이: 끊어야 할 곳에서 소리가 끊겼는지(70% 이상)
+        let cuts = null;
+        if (x.cuts) {
+          const want = G.expectedCuts(x, built, bpm, pl.loops);
+          const got = mic.inject() ? (window.__basslabReleaseInject ? window.__basslabReleaseInject(want, { bpm }) : []) : drops.map(t => t - latency - r.start);
+          const cr = G.matchCuts(want, got);
+          cuts = { hit: cr.filter(c => c.dt != null).length, total: cr.length, miss: cr.filter(c => c.dt == null).map(c => c.idx) };
+        }
+        const cutOk = !cuts || !cuts.total || cuts.hit >= Math.ceil(cuts.total * 0.7);
+        const grades = T.gradeByIndex(res);
+        if (cuts) for (const i of cuts.miss) grades[i] = "miss";
+        const entry = { cuts, bpm, pass: res.pass && cutOk, hitRate: res.hitRate, hits: res.hits, required: res.required, misses: res.misses, extras: res.extras, allowedExtras: res.allowedExtras, meanMs: res.meanMs, signedMs: res.signedMs, within: res.within, grades, time: G.analyzeTime(res, pl.sections, bpm), clickName: x.style ? (st.click === "beat" ? "반주 계속" : "반주 있음") : clickName() };
         countPass(entry);
         if (ev && ev.report) {
           const bad = Object.entries(entry.grades).filter(([, v]) => v === "miss" || v === "off").map(([i, v]) => `${Number(i) + 1}번째 음 ${v === "miss" ? "놓침" : "박자 벗어남"}`);

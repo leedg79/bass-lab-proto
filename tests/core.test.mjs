@@ -151,8 +151,9 @@ test("레벨·완료 단위 정의가 결정 사항과 일치", () => {
   assert.equal(MODULES.find(m => m.id === "notes").levels[0].tasks[0].unit, UNIT.noteCycle);
   const rhythm = MODULES.find(m => m.id === "rhythm");
   assert.deepEqual(rhythm.levels[0].tasks.map(t => t.id), ["physical"]);
-  assert.deepEqual(rhythm.levels[1].tasks.map(t => t.id), ["rhythm-loop", "metronome-challenge", "rhythm-reading", "beat-placement", "rest-sustain"]);
-  assert.ok(!rhythm.levels[3].tasks.some(t => t.id === "rest-sustain"));
+  // v1.2.0: 레벨 = 박 단위(4·8·16비트·셋잇단), 과제 6개(하는 일이 서로 다름)
+  for (const l of rhythm.levels.slice(1)) assert.deepEqual(l.tasks.map(t => t.id), ["beat-position", "note-length", "rhythm-loop", "metronome-challenge", "rhythm-reading", "beat-placement"]);
+  assert.deepEqual(rhythm.levels.map(l => l.name.split(" ")[1]), ["피지컬", "4비트", "8비트", "16비트", "셋잇단"]);
   const bl = MODULES.find(m => m.id === "bassline");
   assert.deepEqual(bl.levels.map(l => l.id), ["bl1", "bl2", "bl3", "bl4", "walk", "mine"]);
   assert.equal(taskName("bassline", "walk", "walking"), "워킹 베이스 · Walking Bass");
@@ -161,7 +162,9 @@ test("레벨·완료 단위 정의가 결정 사항과 일치", () => {
 
 test("학습 주제: 목록·기록·일간 집계", async () => {
   const { topicsFor, topicLabel } = await import("../js/data/catalog.js");
-  assert.deepEqual(topicsFor("rhythm", "r1", "rest-sustain").map(t => t.id), ["sustain", "rest"]);
+  assert.deepEqual(topicsFor("rhythm", "r3", "beat-position").map(t => t.id), ["one", "two", "three", "rand"]);
+  assert.deepEqual(topicsFor("rhythm", "r2", "beat-position").map(t => t.id), ["one", "rand"]);
+  assert.deepEqual(topicsFor("rhythm", "r1", "note-length"), []);
   assert.deepEqual(topicsFor("bassline", "walk", "walking").map(t => t.id), ["w1", "w2", "w3", "w4", "w5", "w6", "w7"]);
   assert.deepEqual(topicsFor("notes", "n1", "note-finder"), []);
   assert.deepEqual(topicsFor("bassline", "bl2", "jam"), []);

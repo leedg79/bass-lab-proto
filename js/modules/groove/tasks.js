@@ -21,7 +21,9 @@ const ALL = ["alone", "along", "judge"];
 export const BASS_CONTENT = {
   "rhythm/physical": makeLineTask({ id: "physical", mod: "rhythm", pool: pool("rhythm"), modes: ALL }),
   "rhythm/rhythm-loop": makeLineTask({ id: "rhythm-loop", mod: "rhythm", pool: pool("rhythm"), modes: ALL }),
-  "rhythm/metronome-challenge": makeLineTask({ id: "metro", mod: "rhythm", pool: pool("rhythm"), modes: ["alone", "judge"] }),
+  "rhythm/beat-position": makeLineTask({ id: "beatpos", mod: "rhythm", pool: s0 => G.positionDrills(s0.level, s0.topics, (s0.options || {}).fill), modes: ALL, fill: true }),
+  "rhythm/note-length": makeLineTask({ id: "notelen", mod: "rhythm", pool: s0 => [...G.lengthDrills(s0.level), ...G.drillsFor("rhythm", s0.level, ["rest", "sustain", "tie"]).filter(x => ["rest", "sustain", "tie"].includes(x.topic)).map(x => ({ ...x, cuts: true }))], modes: ALL }),
+  "rhythm/metronome-challenge": makeLineTask({ id: "metro", mod: "rhythm", pool: pool("rhythm"), modes: ["alone", "judge"], clickLadder: true }),
   "rhythm/rhythm-reading": makeLineTask({ id: "reading", mod: "rhythm", pool: pool("rhythm"), modes: ["alone", "judge"], reading: true }),
   "rhythm/beat-placement": BeatPlacement,
   "rhythm/rest-sustain": makeLineTask({ id: "rest-sustain", mod: "rhythm", pool: pool("rhythm", null, ["rest", "sustain", "tie"]), modes: ALL }),

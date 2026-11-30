@@ -69,7 +69,7 @@ function scaleTasks({ modes = false, chordTones = false } = {}) {
 // 이전 구성(v1.7.0까지)의 레벨·과제 이름: 학습일지에 남은 기록 표시용
 const LEGACY_SCALE_LEVELS = { s1: "S1", s2: "S2", s3: "S3", s4: "S4", s5: "S5", s6: "S6" };
 // Rhythm: 예전 R3 Picking은 Technique 모듈로 옮김(기록 표시용)
-const LEGACY_RHYTHM = { levels: { r3: "R3 Picking (Technique로 이동)" }, tasks: { picking: "피킹 연습 (Technique로 이동)" } };
+const LEGACY_RHYTHM = { levels: { r3: "R3 Picking (Technique로 이동)" }, tasks: { picking: "피킹 연습 (Technique로 이동)", "rest-sustain": "쉼표·지속음 (음 길이로 바뀜)" } };
 const LEGACY_SCALE_TASKS = {
   "interval-finding": "Scale Interval Finding",
   "block-learning": "Block Scale Learning",
@@ -127,12 +127,15 @@ const MELODY_TASKS = [
 // 기타 앱에서 온 Chords·Scales·Licks·Technique·Ear Lab 화면 코드는 남겨 두고 메뉴에서만 뺌
 const LINE_UNIT = { kind: "mission", size: 3, label: "끝까지 3번(판정은 통과 3번) = 1회" };
 const lt = (id, name, type = "pattern", unit = LINE_UNIT) => ({ id, name, type, unit });
-const RHYTHM_TASKS = rest => [
-  lt("rhythm-loop", "리듬 반복 · Rhythm Loop"),
-  lt("metronome-challenge", "메트로놈 챌린지 · Metronome Challenge", "technique"),
+// v1.2.0: 레벨 = 박 단위(4·8·16비트·셋잇단), 과제마다 하는 일이 다름
+//  박 위치(지정 칸에만) · 음 길이(울리고 끊기, 끊는 순간도 판정) · 패턴 익히기 · 클릭 사다리(통과하면 클릭이 줄어듦) · 리듬 읽기 · 받아 적기
+const RHYTHM_TASKS = () => [
+  lt("beat-position", "박 위치 · Beat Position"),
+  lt("note-length", "음 길이 · Note Length"),
+  lt("rhythm-loop", "패턴 익히기 · Pattern Loop"),
+  lt("metronome-challenge", "클릭 사다리 · Click Ladder", "technique"),
   lt("rhythm-reading", "리듬 읽기 · Rhythm Reading", "finding", { kind: "count", size: 10, label: "10문제 = 1회" }),
-  lt("beat-placement", "박 자리 찾기 · Beat Placement", "finding", { kind: "count", size: 10, label: "10문제 = 1회" }),
-  ...(rest ? [lt("rest-sustain", "쉼표·지속음 · Rest & Sustain")] : [])
+  lt("beat-placement", "받아 적기 · Dictation", "finding", { kind: "count", size: 10, label: "10문제 = 1회" })
 ];
 const GROOVE_TASKS = [
   lt("groove-practice", "그루브 연습 · Groove Practice"),
@@ -158,10 +161,10 @@ export const MODULES = [
     id: "rhythm", name: "RHYTHM", sub: "박자 유지 · 템포 · 리듬 패턴", stage: 2,
     levels: [
       { id: "r0", name: "L0 피지컬 기초 · 크로매틱", desc: "크로매틱 스파이더, 손가락 독립, 포지션 이동, 줄 건너뛰기, 오른손 교대·피크", tasks: [lt("physical", "크로매틱 스파이더 · Chromatic Spider")] },
-      { id: "r1", name: "L1 온음표 · 2분 · 4분 · 8분", desc: "기본 음표 길이를 클릭에 맞춰 일정하게", tasks: RHYTHM_TASKS(true) },
-      { id: "r2", name: "L2 8분 리듬 · 쉼표 · 지속음", desc: "8분음표 조합, 쉼표에서 소리 끊기, 길게 울리기", tasks: RHYTHM_TASKS(true) },
-      { id: "r3", name: "L3 16분 · 16분 조합", desc: "16분음표, 점8분+16분, 박 쪼개기", tasks: RHYTHM_TASKS(false) },
-      { id: "r4", name: "L4 싱코페이션 · 타이 · 당김음 · 쉼", desc: "박 사이에서 시작하는 음, 붙임줄, 쉬고 들어가기", tasks: RHYTHM_TASKS(true) }
+      { id: "r1", name: "L1 4비트 · 4분음표 단위", desc: "지정한 박에 치기, 온음표·2분·4분 길이, 4분 쉼표", tasks: RHYTHM_TASKS() },
+      { id: "r2", name: "L2 8비트 · 8분음표 단위", desc: "앞박·뒷박 지정, 점4분·8분 길이, 8분 쉼표·스타카토, 8분 싱코페이션·붙임줄", tasks: RHYTHM_TASKS() },
+      { id: "r3", name: "L3 16비트 · 16분음표 단위", desc: "1·e·&·a 지정, 점8분·16분 길이, 16분 쉼표, 16분 싱코페이션", tasks: RHYTHM_TASKS() },
+      { id: "r4", name: "L4 셋잇단 · 셔플", desc: "1·tri·let 지정, 셔플, 4분 셋잇단, 박 쪼개기 바꾸기", tasks: RHYTHM_TASKS() }
     ]
   },
   {
@@ -257,7 +260,7 @@ const LEVEL_TOPICS = {
   "bassline/walk": tp(Object.entries(LINE_TOPICS.walk))
 };
 const TASK_TOPICS = {
-  ...Object.fromEntries(["r1", "r2", "r4"].map(l => [`rhythm/${l}/rest-sustain`, rhythmTopics(l, ["rest", "sustain", "tie"])])),
+  ...Object.fromEntries(["r1", "r2", "r3", "r4"].flatMap(l => [[`rhythm/${l}/beat-position`, tp([["one", "한 칸"], ["two", "두 칸 조합"], ["three", "세 칸 조합"], ["rand", "박마다 무작위"]].filter(([t]) => ({ r1: ["one", "two", "three", "rand"], r2: ["one", "rand"], r3: ["one", "two", "three", "rand"], r4: ["one", "two", "rand"] })[l].includes(t)))], [`rhythm/${l}/note-length`, []]])),
   ...Object.fromEntries(["bl1", "bl2", "bl3", "bl4"].flatMap(l => [[`bassline/${l}/jam`, []], [`bassline/${l}/builder`, []]])),
   "groove/gt/ghost-note": [], "groove/gt/muting": []
 };
