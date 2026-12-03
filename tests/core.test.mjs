@@ -200,3 +200,17 @@ test("세션 대기(연습 시작 전)·연습 시작·세션 중 설정 변경"
   assert.deepEqual(r.topics, ["minor-penta", "blues"]);    // 기록에는 고른 주제 모두
   assert.equal(r.activeSec, 60);
 });
+
+// v1.2.1: 완료 여부와 상관없이 실제 연습시간 1분 이상이면 기록(기타 앱 v2.16.1과 같음)
+test("연습일지 기록 기준: 1분 이상 또는 완료 1회 이상", async () => {
+  const C2 = await import("../js/core/clock.js");
+  const { worthSaving, MIN_RECORD_SEC } = await import("../js/core/session.js");
+  assert.equal(MIN_RECORD_SEC, 60);
+  const t0 = Date.UTC(2026, 11, 4, 1, 0, 0);
+  const s = C2.begin(C2.createSession({ module: "rhythm", level: "r1", task: "rhythm-loop", type: "pattern" }, t0, () => 0.5, { ready: true }), t0);
+  assert.equal(worthSaving(s, t0 + 59 * 1000), false);
+  assert.equal(worthSaving(s, t0 + 61 * 1000), true);
+  assert.equal(C2.finish(s, t0 + 61 * 1000).completedUnits, 0);
+  assert.equal(worthSaving(C2.addUnit(s, 1), t0 + 10 * 1000), true);
+  assert.equal(worthSaving(null), false);
+});

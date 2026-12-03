@@ -45,7 +45,7 @@ import { micLevel, isMicOpen } from "./audio/mic.js";
 import { summary as evalSummary, summaryText as evalText } from "./eval/eval-core.js";
 import { paintRef, heatLevels } from "./render/marks.js";
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.2.1";
 
 // 구현된 과제의 연습 화면 (모듈/과제 → 화면 모듈)
 // 화면 모듈: settingsHtml, bindSettings, readSettings, mount, clearFinder
@@ -224,13 +224,13 @@ function setTop(title, parts) {
 let prevMain = null;
 function notifyAutoEnd(r) {
   if (!r) return;
-  toast(r.saved ? `세션 자동 종료 · 완료 ${r.record.completedUnits}회 기록함` : "완료 1회 전이라 기록하지 않고 종료함");
+  toast(r.saved ? `세션 자동 종료 · 연습시간 ${formatDuration(r.record.activeSec)} 기록함` : "연습시간 1분 미만이라 기록하지 않고 종료함");
 }
 let course = null;   // { step, idx, item, path } 단계별 코스에서 들어온 과제
 
 function render() {
   const parts = parseRoute();
-  // 세션 화면을 벗어나면 자동 종료(완료 1회 이상만 기록)
+  // 세션 화면을 벗어나면 자동 종료(연습시간 1분 이상 또는 완료 1회 이상이면 기록)
   if (prevMain === "session" && parts[0] !== "session" && S.getActive()) {
     metroStop(); holdScreen(false);
     S.autoEnd("leave").then(r => { S.consumeAutoEnd(); notifyAutoEnd(r); });
@@ -364,7 +364,7 @@ function renderHome() {
     const today = localDateKey(Date.now());
     const d = J.summarizeDay(list, today);
     const el = $("#today");
-    if (el) el.innerHTML = `<span class="muted">오늘</span> <b>${formatShort(d.totals.sec)}</b> <span class="muted">· 완료 ${d.totals.units}회</span>`;
+    if (el) el.innerHTML = `<span class="muted">오늘</span> <b>${formatShort(d.totals.sec)}</b>`;   // v1.2.1 홈은 연습시간만(완료 횟수는 학습일지에)
     const pts = J.practiceSeries(list, today, range);
     // 모듈 색상 칩: 누르면 그 모듈 선 켜기·끄기(고른 칩은 기억), 총량은 항상
     const saved = Store.getSetting("home.pcMods", null);
@@ -886,8 +886,8 @@ function renderSession() {
     const s = S.getActive();
     const sec = S.elapsedSec();
     const back = `m/${s.module}/${s.level}`;
-    if (s.completedUnits >= 1) {
-      const k = await ask("세션 종료", `<p>실제 연습시간 <b>${formatDuration(sec)}</b>, 완료 <b>${s.completedUnits}회</b>로 기록함</p>`, [
+    if (S.worthSaving()) {   // v1.2.1 완료 여부와 상관없이 1분 이상이면 기록(완료가 있으면 1분 미만도)
+      const k = await ask("세션 종료", `<p>실제 연습시간 <b>${formatDuration(sec)}</b>${s.completedUnits ? `, 완료 <b>${s.completedUnits}회</b>` : ""}로 기록함</p>`, [
         { key: "save", label: "종료하고 기록", kind: "primary" },
         { key: "cancel", label: "계속 연습", kind: "ghost" }
       ]);
@@ -900,7 +900,7 @@ function renderSession() {
         go(`done/${rec.id}`, { replace: true });
       } catch (e) { toast("저장 실패: " + e.message); }
     } else {
-      const k = await ask("세션 종료", `<p>아직 완료 기준(${esc(unitLabel)})을 채우지 못해 이 세션은 <b>기록되지 않음</b></p>`, [
+      const k = await ask("세션 종료", `<p>실제 연습시간이 1분 미만이라 이 세션은 <b>기록되지 않음</b></p>`, [
         { key: "discard", label: "기록 없이 종료", kind: "danger" },
         { key: "cancel", label: "계속 연습", kind: "ghost" }
       ]);

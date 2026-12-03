@@ -2,7 +2,7 @@
 // - 세션은 사용자가 시작 버튼을 눌러야만 시작됨
 // - 세션 화면에서 "연습 시작"을 눌러야 시간이 흐름
 // - 세션 화면을 벗어나거나(다른 화면·다른 앱·화면 잠금·새로고침) 앱이 꺼지면 자동 종료:
-//   완료 1회 이상이면 기록, 아니면 기록하지 않음
+//   v1.2.1: 실제 연습시간 1분 이상이거나 완료 1회 이상이면 기록, 아니면 기록하지 않음(기타 앱 v2.16.1과 같음)
 
 import * as C from "./clock.js";
 import { addRecord } from "../eval/eval-core.js";
@@ -56,11 +56,16 @@ async function flushPending() {
 }
 let lastAutoEnd = null;   // { saved, record, units } 자동 종료 결과(화면 안내용)
 
-// 자동 종료: 완료 1회 이상이면 기록, 아니면 버림
+// v1.2.1: 완료 여부와 상관없이 실제 연습시간 1분 이상이면 기록(완료 횟수는 기록에 그대로), 1분 미만은 버림
+export const MIN_RECORD_SEC = 60;
+// 완료 1회 이상인 세션은 1분이 안 돼도 완료 기록을 남기려고 기록함
+export function worthSaving(s = state, t = now()) { return !!s && (s.completedUnits >= 1 || C.finish(s, t).activeSec >= MIN_RECORD_SEC); }
+
+// 자동 종료: 실제 연습시간 1분 이상(또는 완료 1회 이상)이면 기록, 아니면 버림
 export async function autoEnd(reason = "leave") {
   if (!state) return null;
   const s = state;
-  if (s.completedUnits >= 1) {
+  if (worthSaving(s)) {
     const record = C.finish(s, now());
     state = null; saveActive(null); syncHeartbeat();
     lastAutoEnd = { saved: true, record, reason };
