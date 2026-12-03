@@ -50,18 +50,20 @@ export function makeLineTask(cfg) {
       <div class="field" style="margin-top:14px"><label>시작 BPM</label>${segHtml(`${P}Start`, [["rec", "권장 시작 BPM"], ["best", "내 최고 기록부터"]], getSetting("line.start", "rec"))}</div>
       <div class="field" style="margin-top:14px"><label>판정 통과할 때마다 올릴 BPM</label>${segHtml(`${P}Step`, STEPS, String(getSetting("line.step", 4)))}</div>
       <div class="field" style="margin-top:14px"><label>한 번 칠 길이</label>${segHtml(`${P}Run`, RUNS, String(getSetting(sk("run"), 8)))}</div>
+      <div class="field" style="margin-top:14px"><label>시작할 연습</label>${segHtml(`${P}From`, [["last", "지난번 하던 연습부터"], ["first", "처음부터"]], getSetting(sk("from"), "last"))}<p class="muted small" style="margin:4px 0 0">연습 화면 위 목록에서 다른 연습으로 바로 옮길 수도 있음</p></div>
       <div class="field" style="margin-top:14px"><label>순서</label>${segHtml(`${P}Order`, [["seq", "쉬운 것부터"], ["rand", "무작위"]], getSetting(sk("order"), cfg.reading ? "rand" : "seq"))}</div>
       <p class="muted small" style="margin:4px 0 0">${cfg.reading ? `한 문제를 끝까지 치면 1문제, ${UNIT}문제 = 완료 1회` : `끝까지 1번(판정은 통과 1번) = 통과 1회, ${UNIT}회 = 완료 1회`}. 판정은 이어폰을 끼면 클릭이 마이크에 섞이지 않아 정확함. 처음 한 번 "박자 보정"으로 기기 지연을 빼 둠</p>`;
   }
-  const ids = [`${P}Mode`, `${P}Start`, `${P}Step`, `${P}Run`, `${P}Order`, `${P}Fill`];
+  const ids = [`${P}Mode`, `${P}Start`, `${P}Step`, `${P}Run`, `${P}Order`, `${P}Fill`, `${P}From`];
   function bindSettings(root) { ids.forEach(id => bindPicker(root, id)); }
   function readSettings(root) {
     const nm = root.querySelector(`#${P}NoMic`);
     if (nm) setSetting("mic.none", nm.checked);
     const o = {
       mode: readSel(root, `${P}Mode`, "v") || cfg.defMode || modesNow()[0], start: readSel(root, `${P}Start`, "v") || "rec",
-      step: Number(readSel(root, `${P}Step`, "v") || 4), run: Number(readSel(root, `${P}Run`, "v") || 8), order: readSel(root, `${P}Order`, "v") || "seq"
+      step: Number(readSel(root, `${P}Step`, "v") || 4), run: Number(readSel(root, `${P}Run`, "v") || 8), order: readSel(root, `${P}Order`, "v") || "seq", from: readSel(root, `${P}From`, "v") || "last"
     };
+    setSetting(sk("from"), o.from);
     if (cfg.fill) { o.fill = readSel(root, `${P}Fill`, "v") || "rest"; setSetting(sk("fill"), o.fill); }
     setSetting(sk("mode"), o.mode); setSetting("line.start", o.start); setSetting("line.step", o.step); setSetting(sk("run"), o.run); setSetting(sk("order"), o.order);
     return o;
@@ -76,7 +78,16 @@ export function makeLineTask(cfg) {
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const freshOrder = () => { const ids0 = list.map(x => x.id); return o.order === "rand" ? shuffle(ids0) : ids0; };
     const bestAll = () => getSetting("line.best", {}) || {};
-    let st = store.load(s0.id) || { order: freshOrder(), n: 0, passes: 0, units: 0, lad: {}, last: null, mode: o.mode || modes[0], click: "beat", key: null, comp: true, vary: "none", done: 0 };
+    // 지난번 하던 연습(과제·레벨·주제별로 기억)
+    const posKey = `${cfg.id}|${s0.level}|${[...(s0.topics || [])].sort().join("+")}`;
+    const lastPos = () => (getSetting("line.lastPos", {}) || {})[posKey] || null;
+    const saveLastPos = id => { const m = getSetting("line.lastPos", {}) || {}; if (m[posKey] !== id) { m[posKey] = id; setSetting("line.lastPos", m); } };
+    const firstState = () => {
+      const order = freshOrder();
+      const i = o.from === "first" ? -1 : order.indexOf(lastPos());
+      return { order, n: Math.max(0, i) };
+    };
+    let st = store.load(s0.id) || { ...firstState(), passes: 0, units: 0, lad: {}, last: null, mode: o.mode || modes[0], click: "beat", key: null, comp: true, vary: "none", done: 0 };
     const liveModes = modesNow();
     if (!liveModes.includes(st.mode)) st.mode = liveModes[0];
     if (st.fret == null) st.fret = 5;
@@ -90,6 +101,7 @@ export function makeLineTask(cfg) {
         ${cfg.mine ? mineHtml() : ""}
         <div id="${P}Body">
         <div class="nf-meta"><span id="${P}No"></span><span id="${P}Prog"></span></div>
+        <select class="lv-jump" id="${P}Jump" aria-label="연습 고르기"></select>
         <div class="rh-head"><b id="${P}Name"></b><small id="${P}Topic" class="muted"></small></div>
         <div class="lv-chords" id="${P}Chords"></div>
         <div class="score-wrap" id="${P}Score"></div>
@@ -155,6 +167,7 @@ export function makeLineTask(cfg) {
       x = cfg.variation ? G.variedDrill(base, st.vary) : base;
       if (!G.modesFor(x).includes(st.click)) st.click = "beat";
       built = x.build(keyOf());
+      saveLastPos(base.id);
       return true;
     }
 
@@ -218,6 +231,8 @@ export function makeLineTask(cfg) {
     }
     function drawHead() {
       const L = lad();
+      const jump = $(`#${P}Jump`);
+      if (jump) jump.innerHTML = st.order.map((id, i) => { const y = list.find(z => z.id === id); return `<option value="${i}" ${i === st.n % st.order.length ? "selected" : ""}>${i + 1}. ${esc(y ? y.name : id)}</option>`; }).join("");
       $(`#${P}No`).textContent = `${(st.n % st.order.length) + 1}/${st.order.length} · ${x.id.split("|")[0]}`;
       $(`#${P}Prog`).textContent = cfg.reading ? `문제 ${st.done % UNIT}/${UNIT} · 완료 ${st.units}회` : `통과 ${st.passes % UNIT}/${UNIT} · 완료 ${st.units}회`;
       $(`#${P}Name`).textContent = x.name;
@@ -415,6 +430,13 @@ export function makeLineTask(cfg) {
     $(`#${P}Go`).onclick = go;
     $(`#${P}Listen`).onclick = listenDemo;
     $(`#${P}Stop`).onclick = stopNow;
+    $(`#${P}Jump`).onchange = e => {
+      const i = Number(e.target.value);
+      if (!Number.isInteger(i) || i === st.n % st.order.length) return;
+      stopNow();
+      st = { ...st, n: i };
+      persist(); load(); drawAll(); setState("");
+    };
     $(`#${P}Prev`).onclick = () => move(-1);
     $(`#${P}Next`).onclick = () => move(1);
     $(`#${P}ModeLive`).onclick = e => {

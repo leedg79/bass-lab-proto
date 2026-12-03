@@ -953,3 +953,4 @@ span.pc-chip { cursor: default; }
 .lv-cells span.cut b { color: #f07070; }
 .lv-ladder { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #1f1f25; line-height: 1.6; }
 .lv-ladder b { color: #ffb547; }
+.lv-jump { width: 100%; margin: 6px 0 8px; padding: 8px; background: #1f1f25; color: var(--text, #f4efe8); border: 1px solid #33333b; border-radius: 8px; font: inherit; font-size: 14px; }
