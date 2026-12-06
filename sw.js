@@ -1,6 +1,6 @@
 // 오프라인 실행용 서비스 워커
 // 파일을 수정해 다시 배포할 때는 CACHE 이름의 숫자를 올려야 iPhone에 새 버전이 반영됨
-const CACHE = "basslab-v1.2.2";
+const CACHE = "basslab-v1.2.3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -140,7 +140,8 @@ const ASSETS = [
   "./sounds/bass/49.mp3",
   "./sounds/bass/52.mp3",
   "./sounds/bass/55.mp3",
-  "./icons/icon.svg",
+  "./icons/favicon-64.png",
+  "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

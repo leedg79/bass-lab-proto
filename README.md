@@ -1,9 +1,12 @@
-# BASS LAB — NOTE · RHYTHM · GROOVE · BASSLINE · SLAP (v1.2.2)
+# BASS LAB — NOTE · RHYTHM · GROOVE · BASSLINE · SLAP (v1.2.3)
 
 베이스 학습·연습 관리 PWA임. 기타 앱 FRET LAB v2.12.1을 바탕으로 다시 만든 4현 베이스 앱(E–A–D–G)임. 세션 규칙(시작·일시정지·종료, 완료 단위), 학습일지, 연습 시간 그래프, 백업, 연주 평가(마이크)는 기타 앱과 같은 방식
 
 - 사이트: https://leedg79.github.io/bass-lab-proto/
 - 색: 앰프 블랙 #141417 + 앰버 #ffb547(모듈 색: NOTE 하늘 · RHYTHM 빨강 · GROOVE 보라 · BASSLINE 민트 · SLAP 분홍)
+
+## v1.2.3 (앱 아이콘)
+- 사용자 제공 아이콘(네이비 바탕 프레시전 베이스)으로 교체. 원본 icons/src/bass-lab-icon.png → tools/make_icons.py로 180·192·512·64 PNG와 안드로이드 마스크용 512(가운데 80%) 생성. icon.svg 삭제
 
 ## v1.2.2 (연습 시작 위치)
 
